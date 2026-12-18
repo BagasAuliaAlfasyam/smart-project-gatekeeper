@@ -50,9 +50,10 @@ export function mountGate(root) {
   const submit = h('button', { class: 'btn primary', onclick: run }, 'Nilai proyek');
   const llmChk = h('input', { type: 'checkbox', checked: true, onchange: (e) => { S.useLlm = e.target.checked; updateHint(); } });
   const llmHint = h('small');
-  const actionNote = h('div', { class: 'small muted' });
+  const actionNote = h('div', { class: 'small muted tech' });
   inputPanel.append(tabs, body, h('div', { class: 'actions' },
-    h('p', { class: 'small muted', style: 'margin:0 0 10px' }, 'ML dan DL berjalan langsung di browser Anda, tanpa server. Memo GenAI tersedia sebagai rekaman untuk dokumen contoh.'),
+    h('p', { class: 'small muted tech', style: 'margin:0 0 10px' }, 'ML dan DL berjalan langsung di browser Anda, tanpa server. Memo GenAI tersedia sebagai rekaman untuk dokumen contoh.'),
+    h('p', { class: 'small muted pub-only', style: 'margin:0 0 10px' }, 'Penilaian berjalan langsung di browser Anda; data yang Anda isi tidak dikirim ke server.'),
     submit, actionNote));
 
   function updateHint() {
@@ -200,7 +201,8 @@ export function mountGate(root) {
     drop.addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
     pasteTa.value = S.pasted; drawFiles();
     return h('div', null, demoBox, h('div', { class: 'stack' }, filesUl,
-      h('p', { class: 'small muted' }, 'Ekstraksi dokumen baru butuh LLM yang berjalan di server lokal, jadi situs ini hanya memuat 3 dokumen contoh sintetis. Hasil ekstraksi dan memonya adalah rekaman keluaran LLM lokal Qwen; ML dan DL tetap dihitung ulang di browser.')));
+      h('p', { class: 'small muted tech' }, 'Ekstraksi dokumen baru butuh LLM yang berjalan di server lokal, jadi situs ini hanya memuat 3 dokumen contoh sintetis. Hasil ekstraksi dan memonya adalah rekaman keluaran LLM lokal Qwen; ML dan DL tetap dihitung ulang di browser.'),
+      h('p', { class: 'small muted pub-only' }, 'Versi coba gratis memuat 3 dokumen proyek contoh (fiktif). Memo untuk dokumen contoh sudah disiapkan sebelumnya; penilaian risikonya dihitung ulang di browser Anda.')));
   }
   async function loadDemo(id) {
     const d = S.manifest.find((m) => m.id === id);
@@ -242,7 +244,7 @@ export function mountGate(root) {
       r.li.append(r.mk, h('div', null, r.lab, r.ep), r.st, r.res);
       rows[d.key] = r; list.append(r.li);
     });
-    const el = h('div', { class: 'panel stages', role: 'group', 'aria-label': 'Tahapan AI end-to-end' },
+    const el = h('div', { class: 'panel stages tech', role: 'group', 'aria-label': 'Tahapan AI end-to-end' },
       h('div', { class: 'sh' }, h('h2', null, 'Tahapan AI end-to-end'),
         h('span', { class: 'small muted' }, 'Setiap tahap berjalan terpisah. ML dan DL dihitung di browser ini; GenAI berasal dari rekaman LLM lokal.'), total), list);
     const t0 = Date.now();
@@ -430,7 +432,7 @@ export function mountGate(root) {
 
     // model
     out.append(
-      h('div', { class: 'panel' }, h('h2', null, 'Probabilitas per model'), h('div', { class: 'pb' }, agreeBox(p), probsTable(p))),
+      h('div', { class: 'panel tech' }, h('h2', null, 'Probabilitas per model'), h('div', { class: 'pb' }, agreeBox(p), probsTable(p))),
       h('div', { class: 'panel' }, h('h2', null, 'Faktor penentu risiko'), h('div', { class: 'pb' }, drivers(p))));
 
     // memo
@@ -502,7 +504,7 @@ export function mountGate(root) {
     const llm = rec.generated_by === 'llm';
     const box = h('div', { class: 'panel memo' });
     box.append(h('div', { class: 'ph' }, 'Memo gate',
-      h('span', { class: 'badge ' + (llm ? 'info' : 'neutral'), style: 'margin-left:6px' }, llm ? `Disusun LLM${rec.model ? ' · ' + rec.model : ''}` : 'Disusun dari template (tanpa LLM)')));
+      h('span', { class: 'badge tech ' + (llm ? 'info' : 'neutral'), style: 'margin-left:6px' }, llm ? `Disusun LLM${rec.model ? ' · ' + rec.model : ''}` : 'Disusun dari template (tanpa LLM)')));
     const pb = h('div', { class: 'pb' });
     pb.append(h('h3', null, 'Ringkasan eksekutif'), h('p', { class: 'summary' }, r.executive_summary));
     if (r.gate_conditions?.length) pb.append(h('h3', null, 'Syarat gate'), h('ol', { class: 'cond-list' }, r.gate_conditions.map((c) => h('li', null, h('span', null, c)))));
@@ -545,7 +547,7 @@ export function mountGate(root) {
     clear(resultBox).append(h('div', { class: 'panel empty' },
       h('h2', null, 'Belum ada penilaian'),
       h('p', null, 'Isi atribut proyek, atau pilih dokumen contoh, lalu tekan Nilai proyek. Keputusan GO, GO Bersyarat atau NO-GO muncul di sini beserta alasannya.'),
-      h('ol', null, h('li', null, 'Form: 40 atribut proyek (32 wajib, 8 opsional) yang diketahui sebelum proyek berjalan.'), h('li', null, 'Dokumen contoh: hasil ekstraksi rekaman LLM lokal (Qwen) dari TOR, BRD, BoQ, dan dokumen lain.'), h('li', null, 'Hasil memuat probabilitas ML dan DL, faktor risiko, serta memo mitigasi dengan sumber.'))));
+      h('ol', null, h('li', null, 'Form: 40 atribut proyek (32 wajib, 8 opsional) yang diketahui sebelum proyek berjalan.'), h('li', null, 'Dokumen contoh: atribut dibaca otomatis dari TOR, BRD, BoQ, dan dokumen lain.'), h('li', null, 'Hasil memuat keputusan, skor risiko, faktor penyebab risiko, serta memo mitigasi dengan sumber.'))));
   }
 }
 
