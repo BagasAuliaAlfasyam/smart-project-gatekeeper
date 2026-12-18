@@ -1,7 +1,7 @@
-/* Papan Keberangkatan: dunia visual halaman publik dan pop up hasil penilaian.
-   Rumah papan arang hangat, flap sedikit lebih terang dengan garis belah, huruf putih gading. Merah merek yang
-   diredam hanya untuk rambu GATE dan garis jalur. Warna status selalu bertulisan. Huruf besar hanya di sel flap;
-   judul, menu, dan tombol memakai huruf kalimat. Tanpa bayangan dan gradasi. */
+/* Papan Keberangkatan yang tenang: dunia visual halaman publik dan pop up hasil penilaian (lihat DESIGN.md).
+   Rumah papan arang hangat dan huruf putih gading, tanpa kotak per huruf. Merah merek yang diredam hanya untuk
+   rambu GATE dan garis jalur. Status selalu bertulisan di lencana bulat. Judul, menu, dan tombol memakai huruf
+   kalimat. Tanpa bayangan dan gradasi. */
 
 @font-face { font-family: "Barlow Condensed"; src: url("../assets/fonts/BarlowCondensed-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
 @font-face { font-family: "Barlow Condensed"; src: url("../assets/fonts/BarlowCondensed-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
