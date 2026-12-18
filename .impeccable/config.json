@@ -10,7 +10,17 @@
           "frontend/css/app.css"
         ],
         "createdAt": "2026-12-18T13:53:40.576Z",
-        "reason": "Claude triage: L131 is a 7x7px ::before disclosure chevron made from two rotated borders on details.grp summary, not a colored side accent on a card"
+        "reason": "L131 is a 7x7px ::before disclosure chevron made from two rotated borders on details.grp summary, not a colored side accent on a card"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "frontend/css/app.css",
+          "web/css/app.css"
+        ],
+        "createdAt": "2026-12-18T15:26:52.003Z",
+        "reason": "Line 131 is a 7px rotated chevron (border-right + border-bottom on a pseudo-element), not a card side accent"
       }
     ]
   }

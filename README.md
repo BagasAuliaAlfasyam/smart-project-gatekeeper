@@ -10,6 +10,8 @@ pinned: false
 
 # Smart Project Gatekeeper & Loss Prevention System
 
+**Live demo:** https://smart-project-gatekeeper-web.vercel.app (situs statis: alur modelling dan inferensi ML + DL di browser)
+
 Sistem penilai risiko proyek sebelum proyek dilepas ke delivery. Sistem ini memadukan **ML + DL + GenAI + MLOps Level 1** dalam satu aplikasi, bukan tiga proyek terpisah.
 
 Gate berada di **"Review oleh Chief"** pada tahap **RFP** (Bispro SDLC v3.1, 1.2.2), setelah BoQ V1.2, Proposal Teknis, Struktur Organisasi, dan Timeline selesai, dan sebelum proposal dikirim ke klien. Ini titik terakhir sebelum perusahaan terikat komitmen. Sistem mendukung titik keputusan yang sudah ada dan tidak menambah langkah baru di Bispro.
@@ -134,7 +136,7 @@ Model dilatih dari dataset Kaggle **"Project management Risk Raw"** (4.000 proye
 
 ## Situs statis (Vercel)
 
-Folder `web/` adalah situs statis tanpa backend untuk live demo publik:
+Folder `web/` adalah situs statis tanpa backend untuk live demo publik, terpasang di https://smart-project-gatekeeper-web.vercel.app:
 
 - **Alur Modelling**: EDA, preprocessing, modeling, dan evaluasi model v001, dengan angka dari `web/data/modelling.json`.
 - **Inferensi**: model ML (Logistic Regression) dan DL (MLP) dijalankan langsung di browser oleh `web/js/engine.js`. Parameter model diekspor ke `web/data/model.json`. Hasilnya identik dengan backend Python (uji: `scripts/check_web_parity.mjs`, 320 baris, selisih 0).
