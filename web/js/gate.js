@@ -25,6 +25,59 @@ const LEVEL_LABEL = {
 };
 export const lvl = (v) => LEVEL_LABEL[v] ?? v;
 
+// Penjelasan singkat setiap isian: apa yang ditanyakan dan cara mengisinya.
+const GROUP_DESC = {
+  'Profil Proyek': 'Gambaran umum proyek: jenis, anggaran, durasi, tim, dan waktu mulai.',
+  'Kontrak & Pendanaan': 'Bentuk kontrak dengan klien dan dari mana dana proyek berasal.',
+  'Klien & Stakeholder': 'Siapa saja pihak yang terlibat dan seberapa aktif mereka mendukung proyek.',
+  'Scope & Kompleksitas': 'Seberapa jelas kebutuhan klien dan seberapa rumit pekerjaannya.',
+  'Kapabilitas Tim': 'Pengalaman dan ketersediaan tim yang akan mengerjakan proyek.',
+  'Teknologi & Dependency': 'Kesiapan teknologi dan ketergantungan pada pihak lain.',
+  'Organisasi & Pasar': 'Kematangan proses perusahaan dan kondisi pasar di sekitar proyek.',
+};
+const DESC = {
+  Project_Type: 'Bidang utama pekerjaan proyek.',
+  Project_Budget_USD: 'Nilai total proyek dalam dolar AS, sesuai rincian biaya.',
+  Estimated_Timeline_Months: 'Perkiraan lama pengerjaan dari mulai sampai serah terima, dalam bulan.',
+  Team_Size: 'Jumlah orang yang direncanakan terlibat di tim proyek.',
+  Methodology_Used: 'Cara kerja yang akan dipakai untuk mengelola pengerjaan.',
+  Priority_Level: 'Seberapa penting proyek ini bagi klien atau perusahaan.',
+  Project_Start_Month: 'Bulan rencana proyek dimulai: 1 = Januari, 12 = Desember.',
+  Seasonal_Risk_Factor: '1 berarti normal. Di atas 1 berarti proyek mulai di periode yang rawan, misalnya akhir tahun.',
+  Contract_Type: 'Harga tetap berarti risiko biaya lebih banyak ditanggung perusahaan.',
+  Funding_Source: 'Asal dana proyek.',
+  Client_Experience_Level: 'Seberapa sering klien ini sudah bekerja sama dengan perusahaan.',
+  Stakeholder_Count: 'Jumlah pihak di sisi klien dan internal yang perlu dilibatkan atau memberi persetujuan.',
+  Stakeholder_Engagement_Level: 'Seberapa aktif stakeholder hadir dan memberi masukan.',
+  Key_Stakeholder_Availability: 'Seberapa mudah pengambil keputusan utama ditemui saat dibutuhkan.',
+  Executive_Sponsorship: 'Seberapa kuat dukungan pimpinan untuk proyek ini.',
+  Requirement_Stability: 'Apakah kebutuhan klien sudah jelas, atau masih sering berubah.',
+  Complexity_Score: '1 berarti sangat sederhana, 10 berarti sangat kompleks.',
+  Integration_Complexity: 'Seberapa rumit sistem ini harus terhubung dengan sistem lain: 1 mudah, 10 sangat rumit.',
+  Documentation_Quality: 'Kelengkapan dokumen kebutuhan dan teknis yang tersedia dari klien.',
+  Regulatory_Compliance_Level: 'Seberapa banyak aturan atau regulasi yang wajib dipatuhi.',
+  Data_Security_Requirements: 'Seberapa ketat perlindungan data yang diminta.',
+  Team_Experience_Level: 'Rata-rata pengalaman anggota tim di proyek sejenis.',
+  Project_Manager_Experience: 'Tingkat pengalaman project manager yang ditunjuk.',
+  Past_Similar_Projects: 'Berapa proyek serupa yang pernah dikerjakan perusahaan.',
+  Previous_Delivery_Success_Rate: 'Porsi proyek sebelumnya yang selesai sesuai rencana: 0,8 berarti 80%.',
+  Resource_Availability: 'Porsi kebutuhan orang dan alat yang benar-benar tersedia: 1 berarti tersedia penuh.',
+  Resource_Contention_Level: 'Seberapa sering anggota tim juga dibutuhkan proyek lain pada waktu yang sama.',
+  Team_Colocation: 'Apakah tim bekerja di satu lokasi atau jarak jauh.',
+  Geographical_Distribution: '1 berarti satu kota, 5 berarti tersebar di banyak wilayah.',
+  Technology_Familiarity: 'Seberapa dikenal teknologi yang akan dipakai oleh tim.',
+  Tech_Environment_Stability: 'Kondisi sistem dan infrastruktur yang sudah ada di sisi klien.',
+  External_Dependencies_Count: 'Jumlah vendor atau pihak luar yang hasil kerjanya dibutuhkan proyek.',
+  Cross_Functional_Dependencies: 'Jumlah divisi internal lain yang harus ikut bekerja.',
+  Vendor_Reliability_Score: 'Rekam jejak vendor yang terlibat: 0 tidak andal, 1 sangat andal.',
+  Org_Process_Maturity: 'Seberapa baku dan terukur proses kerja perusahaan.',
+  Change_Control_Maturity: 'Seberapa tertib permintaan perubahan dicatat dan disetujui.',
+  Risk_Management_Maturity: 'Seberapa rutin risiko proyek dicatat dan dipantau.',
+  Organizational_Change_Frequency: 'Seberapa sering terjadi perubahan organisasi seperti restrukturisasi. Angka lebih besar berarti lebih sering.',
+  Market_Volatility: 'Gejolak pasar klien: 0 stabil, 1 sangat bergejolak.',
+  Industry_Volatility: 'Seberapa cepat kondisi industri klien berubah.',
+};
+
 // Contoh pengisian form (nilai mengikuti docs/api.md)
 const SAMPLE_RISKY = {
   Project_Type: 'IT', Team_Size: 8, Project_Budget_USD: 400000, Estimated_Timeline_Months: 8, Complexity_Score: 6,
@@ -58,6 +111,8 @@ export function mountGate(root) {
         h('li', null, 'Pengajuan ke klien'))),
   );
 
+  const liveBox = h('div', { class: 'live', 'aria-live': 'polite', hidden: true });
+  let liveT = 0, lastScore = null;
   const inputPanel = h('section', { class: 'panel input-panel', 'aria-label': 'Input penilaian' });
   const resultBox = h('section', { 'aria-label': 'Hasil penilaian', 'aria-live': 'polite' });
   root.append(h('div', { class: 'gate' }, inputPanel, resultBox));
@@ -74,7 +129,7 @@ export function mountGate(root) {
   inputPanel.append(tabs, body, h('div', { class: 'actions' },
     h('p', { class: 'small muted tech', style: 'margin:0 0 10px' }, 'ML dan DL berjalan langsung di browser Anda, tanpa server. Memo GenAI tersedia sebagai rekaman untuk dokumen contoh.'),
     h('p', { class: 'small muted pub-only', style: 'margin:0 0 10px' }, 'Penilaian berjalan langsung di browser Anda; data yang Anda isi tidak dikirim ke server.'),
-    submit, actionNote));
+    liveBox, submit, actionNote));
 
   function updateHint() {
     llmHint.textContent = S.useLlm
@@ -89,7 +144,7 @@ export function mountGate(root) {
     tabForm.tabIndex = m === 'form' ? 0 : -1; tabDoc.tabIndex = m === 'doc' ? 0 : -1;
     clear(body).append(m === 'form' ? renderForm() : renderDoc());
     if (m === 'doc') { S.useLlm = true; llmChk.checked = true; updateHint(); }
-    refreshNote();
+    refreshNote(); scheduleLive();
   }
   tabs.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { setMode(S.mode === 'form' ? 'doc' : 'form'); (S.mode === 'form' ? tabForm : tabDoc).focus(); }
@@ -100,6 +155,7 @@ export function mountGate(root) {
     S.values[name] = v;
     const el = fieldEls[name];
     if (el) el.value = v == null ? '' : v;
+    syncers[name]?.();
   }
   function typicalValues() {
     const v = {};
@@ -120,15 +176,16 @@ export function mountGate(root) {
         h('button', { class: 'btn sm', onclick: () => fillAll(SAMPLE_RISKY) }, 'Proyek berisiko'),
         h('button', { class: 'btn sm', onclick: () => fillAll(SAMPLE_SAFE) }, 'Proyek aman'),
         h('button', { class: 'btn sm', onclick: () => fillAll(typicalValues()) }, 'Nilai rata-rata')),
-      h('p', { class: 'quick-n' }, `Ubah isian sesuai proyek Anda. ${nReq} isian wajib, ${nOpt} boleh dikosongkan.`)));
+      h('p', { class: 'quick-n' }, `Ubah isian sesuai proyek Anda: ${nReq} isian wajib, ${nOpt} boleh dikosongkan. Perkiraan risiko di bawah berubah setiap kali isian diubah, dan data tidak dikirim ke server.`)));
     groupCnt.length = 0;
     S.schema.groups.forEach((g, i) => {
       const grid = h('div', { class: 'fields' });
       g.fields.forEach((name) => grid.append(buildField(name)));
       const opt = g.fields.filter((n) => !isRequired(n)).length;
       const cnt = h('span', { class: 'cnt', dataset: { g: i } });
-      wrap.append(h('details', { class: 'grp', open: i < 2 }, h('summary', null,
-        h('span', { class: 'gn' }, String(i + 1)), h('span', { class: 'gt' }, g.title), cnt), grid));
+      wrap.append(h('details', { class: 'grp', open: true }, h('summary', null,
+        h('span', { class: 'gn' }, String(i + 1)), h('span', { class: 'gt' }, g.title), cnt),
+        GROUP_DESC[g.title] ? h('p', { class: 'gdesc' }, GROUP_DESC[g.title]) : null, grid));
       groupCnt.push({ el: cnt, fields: g.fields });
     });
     queueMicrotask(markValid);
@@ -137,30 +194,68 @@ export function mountGate(root) {
   const groupCnt = [];
   const metaOf = (name) => S.schema.numeric[name] || S.schema.ordinal[name] || S.schema.nominal[name];
   const isRequired = (name) => metaOf(name).required !== false;
+  const syncers = {};
+  // posisi slider 0..1000; rentang lebar memakai skala log supaya nilai kecil tetap mudah diatur
+  function sliderMap(meta, typical) {
+    const span = meta.max - meta.min, log = span >= 50;
+    const step = span <= 2 ? 0.01 : (span <= 20 && !Number.isInteger(typical)) ? 0.1 : (span > 1e6 ? 1000 : 1);
+    const round = (v) => Math.min(meta.max, Math.max(meta.min, Math.round(v / step) * step));
+    const toPos = (v) => { const t = Math.min(1, Math.max(0, (v - meta.min) / span)); return Math.round(1000 * (log ? Math.log1p(t * span) / Math.log1p(span) : t)); };
+    const fromPos = (p) => { const t = p / 1000; return +round(meta.min + (log ? Math.expm1(t * Math.log1p(span)) : t * span)).toFixed(step < 1 ? 2 : 0); };
+    return { toPos, fromPos };
+  }
   function buildField(name) {
     const sc = S.schema;
     const id = 'f-' + name;
     const req = isRequired(name);
     const meta = metaOf(name);
-    let ctl, hint = null;
+    let ctl, extra = null, hint = null, wide = false;
     if (sc.numeric[name]) {
       ctl = h('input', { id, type: 'number', step: 'any', min: meta.min, max: meta.max, inputmode: 'decimal', value: S.values[name] ?? '' });
       if (!req) ctl.placeholder = 'Boleh dikosongkan';
       hint = `${fmtNum(meta.min)} – ${fmtNum(meta.max)}`;
-      ctl.addEventListener('input', () => { S.values[name] = ctl.value === '' ? null : Number(ctl.value); markValid(); });
+      const m = sliderMap(meta, meta.typical);
+      const rng = h('input', { type: 'range', class: 'rng', min: 0, max: 1000, step: 1, 'aria-label': `${meta.label} (geser)` });
+      const sync = () => { const v = ctl.value === '' ? meta.typical : Number(ctl.value); rng.value = m.toPos(v); rng.classList.toggle('empty', ctl.value === ''); };
+      rng.addEventListener('input', () => { const v = m.fromPos(Number(rng.value)); ctl.value = v; S.values[name] = v; rng.classList.remove('empty'); markValid(); });
+      ctl.addEventListener('input', () => { S.values[name] = ctl.value === '' ? null : Number(ctl.value); sync(); markValid(); });
+      syncers[name] = sync; sync();
+      extra = rng;
     } else {
-      ctl = h('select', { id });
-      if (!req) ctl.append(h('option', { value: '' }, meta.nullable ? 'Tidak disebutkan' : 'Kosongkan (pakai nilai rata-rata)'));
-      else ctl.append(h('option', { value: '' }, 'Pilih...'));
-      meta.levels.forEach((l) => ctl.append(h('option', { value: l }, lvl(l))));
+      ctl = h('select', { id, hidden: true, tabindex: -1 });
+      const opts = [...(req ? [] : [{ v: '', t: meta.nullable ? 'Tidak disebutkan' : 'Kosongkan' }]), ...meta.levels.map((l) => ({ v: l, t: lvl(l) }))];
+      opts.forEach((o) => ctl.append(h('option', { value: o.v }, o.t)));
+      if (req) ctl.prepend(h('option', { value: '' }, 'Pilih...'));
       ctl.value = S.values[name] == null ? '' : S.values[name];
       ctl.addEventListener('change', () => { S.values[name] = ctl.value === '' ? null : ctl.value; markValid(); });
+      const btns = opts.map((o) => {
+        const b = h('button', { type: 'button', class: 'opt' + (o.v === '' ? ' none' : ''), role: 'radio', onclick: () => { ctl.value = o.v; ctl.dispatchEvent(new Event('change')); sync(); } }, o.t);
+        b.dataset.v = o.v; return b;
+      });
+      const chips = h('div', { class: 'opts', role: 'radiogroup', 'aria-labelledby': id + '-l' }, btns);
+      const sync = () => {
+        let any = false;
+        btns.forEach((b) => { const on = b.dataset.v === (ctl.value ?? ''); any ||= on; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+        if (!any && btns[0]) btns[0].tabIndex = 0;
+      };
+      chips.addEventListener('keydown', (e) => {
+        const k = e.key; if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(k)) return;
+        e.preventDefault(); e.stopPropagation();
+        const i = btns.indexOf(document.activeElement), d = (k === 'ArrowRight' || k === 'ArrowDown') ? 1 : -1;
+        const n = btns[(i + d + btns.length) % btns.length]; n.click(); n.focus();
+      });
+      syncers[name] = sync; sync();
+      extra = chips;
+      wide = opts.reduce((a, o) => a + o.t.length, 0) > 30;
     }
     if (req) { ctl.required = true; ctl.setAttribute('aria-required', 'true'); }
+    if (DESC[name]) (sc.numeric[name] ? ctl : extra).setAttribute('aria-describedby', id + '-q');
     fieldEls[name] = ctl;
-    return h('div', { class: 'field', dataset: { name } },
-      h('label', { for: id }, meta.label, req ? null : h('span', { class: 'req opt' }, 'opsional')),
-      ctl,
+    const isNum = !!sc.numeric[name];
+    return h('div', { class: 'field' + (wide ? ' wide' : '') + (isNum ? ' num' : ' cat'), dataset: { name } },
+      h('label', isNum ? { for: id } : { id: id + '-l' }, meta.label, req ? null : h('span', { class: 'req opt' }, 'opsional')),
+      DESC[name] ? h('p', { class: 'q', id: id + '-q' }, DESC[name]) : null,
+      isNum ? h('div', { class: 'numrow' }, ctl, extra) : [ctl, extra],
       h('div', { class: 'hint' }, hint ? h('div', null, hint) : null, h('div', { class: 'src' }, `Sumber: ${meta.source}`)));
   }
   // nilai tidak valid: kosong pada field wajib, atau di luar rentang (field opsional boleh kosong)
@@ -179,6 +274,31 @@ export function mountGate(root) {
       el.textContent = ok === req.length ? 'Lengkap' : `${ok} dari ${req.length} wajib terisi`;
       el.classList.toggle('ok', ok === req.length);
     }
+    scheduleLive();
+  }
+  function scheduleLive() { clearTimeout(liveT); liveT = setTimeout(updateLive, 120); }
+  async function updateLive() {
+    if (S.mode !== 'form' || !S.schema) { liveBox.hidden = true; return; }
+    liveBox.hidden = false;
+    const { out, bad } = collectForm();
+    if (bad.length) {
+      liveBox.className = 'live';
+      clear(liveBox).append(h('div', { class: 'live-top' }, h('span', { class: 'live-l' }, 'Perkiraan langsung'),
+        h('span', { class: 'live-msg' }, `Lengkapi ${bad.length} isian wajib dulu`)));
+      lastScore = null; return;
+    }
+    try {
+      const { features } = await api.featuresComplete(out);
+      const p = await api.ensembleDecide(features);
+      const sc = p.risk_score.ensemble, d = DECISION[p.decision];
+      const delta = lastScore == null ? 0 : sc - lastScore; lastScore = sc;
+      liveBox.className = 'live ' + d.cls;
+      clear(liveBox).append(
+        h('div', { class: 'live-top' }, h('span', { class: 'live-l' }, 'Perkiraan langsung'),
+          Math.abs(delta) >= 0.005 ? h('span', { class: 'live-delta ' + (delta > 0 ? 'up' : 'down') }, `${delta > 0 ? '▲ risiko naik' : '▼ risiko turun'} ${fmt2(Math.abs(delta))}`) : null,
+          h('span', { class: 'live-d' }, d.label), h('span', { class: 'live-s tnum' }, fmt2(sc))),
+        h('div', { class: 'live-bar' }, h('i', { style: `width:${Math.round(sc * 100)}%` })));
+    } catch { liveBox.hidden = true; }
   }
   function collectForm() {
     const out = {}; const bad = []; let first = null;
@@ -342,7 +462,7 @@ export function mountGate(root) {
           h('div', null, h('strong', null, `Form belum lengkap: ${bad.length} field wajib perlu diperbaiki`), h('ul', { class: 'plain', style: 'margin:4px 0 0;padding-left:18px' }, bad.map((b) => h('li', null, b))))));
         const el = fieldEls[first];
         el.closest('details')?.setAttribute('open', '');
-        el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true });
+        const fx = el.hidden ? el.closest('.field').querySelector('.opt') : el; fx.scrollIntoView({ block: 'center', behavior: 'smooth' }); fx.focus({ preventScroll: true });
         return;
       }
       formFeatures = out;
@@ -365,7 +485,7 @@ export function mountGate(root) {
     ]);
     const area = h('div', { class: 'stack', style: 'margin-top:16px', 'aria-live': 'polite' });
     clear(resultBox).append(tracker.el, area);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     try {
       // tahap 1: ekstraksi dokumen (GenAI) atau pelengkapan field form
@@ -388,6 +508,7 @@ export function mountGate(root) {
       const memoSlot = h('div');
       const res = { input_mode: isDoc ? 'text' : 'form', features, extraction, prediction };
       clear(area).append(...renderDecision(res, memoSlot));
+      resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
       memoSlot.append(h('div', { class: 'panel memo', role: 'status' }, h('div', { class: 'ph' }, 'Memo gate'),
         h('div', { class: 'memo-wait' }, h('strong', null, 'Memo gate sedang disusun…'),
           h('p', { class: 'small muted' }, 'Memo disusun dengan rujukan praktik manajemen proyek. Keputusan di atas sudah final dan tidak berubah.'),
@@ -526,7 +647,7 @@ export function mountGate(root) {
     });
     return h('div', null,
       h('p', { class: 'small muted', style: 'margin-bottom:6px' }, 'Seberapa besar tiap faktor menaikkan atau menurunkan skor risiko dibanding proyek pada umumnya.', h('span', { class: 'tech' }, ' Metode: occlusion terhadap nilai tipikal data latih.')),
-      sat ? h('p', { class: 'small', style: 'margin-bottom:6px' }, 'Prediksi sudah jenuh (probabilitas mendekati 0 atau 1), sehingga selisih skor kecil.') : null, ul);
+      sat ? h('p', { class: 'small', style: 'margin-bottom:6px' }, 'Skor sudah sangat rendah atau sangat tinggi, sehingga pengaruh tiap faktor terlihat kecil.') : null, ul);
   }
   function memoPanel(rec) {
     const r = rec.report;
@@ -581,7 +702,7 @@ export function mountGate(root) {
     clear(resultBox).append(h('div', { class: 'panel empty empty-v2' },
       h('p', { class: 'eyebrow' }, 'Hasil penilaian'),
       h('h2', null, 'Rekomendasi muncul di sini'),
-      h('p', null, 'Isi data proyek di sebelah kiri atau pilih dokumen contoh, lalu tekan Nilai proyek.'),
+      h('p', null, 'Isi data proyek di atas atau pilih dokumen contoh, lalu tekan Nilai proyek.'),
       h('div', { class: 'dec-preview', 'aria-hidden': 'true' },
         h('span', { class: 'dp go' }, 'GO'), h('span', { class: 'dp cond' }, 'GO Bersyarat'), h('span', { class: 'dp nogo' }, 'NO-GO')),
       h('ul', { class: 'empty-list' },
