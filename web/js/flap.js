@@ -1,185 +1,147 @@
-// Papan split-flap: sel huruf yang membalik seperti papan keberangkatan bandara.
-// Setiap sel punya empat bagian: setengah atas dan bawah yang diam, serta daun atas dan bawah yang berputar.
-// Teks sebenarnya selalu tersedia untuk pembaca layar; sel flap hanya tampilan (aria-hidden).
+// Papan tenang: teks dan nilai yang berganti dengan halus, tanpa kotak per huruf dan tanpa efek balik papan skor.
+// Nama fungsi lama (cell, word, flipTo, reveal, ...) dipertahankan supaya halaman pemanggil tidak berubah:
+// - `cell` adalah potongan teks; dengan `wide` ia menjadi lencana status berwarna (selalu bertulisan).
+// - `word` adalah satu potongan teks utuh, bukan deretan sel huruf.
+// - `flipTo` mengganti isi dengan memudar singkat; argumen drum dan langkah dari versi lama diabaikan.
+// Teks sebenarnya tetap tersedia untuk pembaca layar; potongan teks tampilan diberi aria-hidden.
 import { h } from './util.js';
 
-const DRUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 export const DIGITS = '0123456789';
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const pick = () => DRUM[Math.floor(Math.random() * DRUM.length)];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const EASE = 'cubic-bezier(.16, 1, .3, 1)';
 
-function half(cls, text, tone) {
-  return h('span', { class: cls, 'data-tone': tone || null }, h('span', null, text));
-}
-function setHalf(el, text, tone) {
-  el.firstChild.textContent = text;
+function paint(el, text, tone) {
+  el.textContent = text;
   if (tone) el.dataset.tone = tone; else delete el.dataset.tone;
+  el.classList.toggle('fl-sp', !text.trim());
+  el._v = { text, tone };
 }
 
-/** Satu sel flap. `wide` dipakai untuk flap kata (status) alih-alih satu huruf. */
+/** Potongan teks. `wide` dipakai untuk lencana status (GO, GO Bersyarat, NO-GO, Menilai, ...). */
 export function cell(text = ' ', { tone = '', wide = false } = {}) {
-  const el = h('span', { class: 'fl' + (wide ? ' fl-w' : '') + (text === ' ' ? ' fl-sp' : ''), 'aria-hidden': 'true' },
-    half('fl-t', text, tone), half('fl-b', text, tone), half('fl-lt', text, tone), half('fl-lb', text, tone));
-  el._v = { text, tone };
+  const el = h('span', { class: 'fl' + (wide ? ' fl-w' : ''), 'aria-hidden': 'true' });
+  paint(el, text, tone);
   return el;
 }
 
-/** Balik satu langkah ke nilai baru (teks + warna). */
-async function step(el, text, tone, dur) {
+/** Ganti isi dengan memudar singkat: keluar sedikit ke atas, masuk dari bawah. */
+async function swap(el, text, tone, dur) {
   const from = el._v;
   if (from.text === text && from.tone === tone) return;
-  const [t, b, lt, lb] = el.children;
-  el.classList.toggle('fl-sp', text === ' ');
-  if (reduced() || dur <= 0 || !lt.animate) {
-    for (const x of el.children) setHalf(x, text, tone);
-    el._v = { text, tone }; return;
-  }
-  setHalf(t, text, tone); setHalf(b, from.text, from.tone);
-  setHalf(lt, from.text, from.tone); setHalf(lb, text, tone);
-  lt.style.visibility = 'visible';
-  const a = lt.animate([{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(-90deg)' }], { duration: dur * 0.5, easing: 'cubic-bezier(.5,0,1,.6)', fill: 'forwards' });
-  await a.finished.catch(() => {});
-  lt.style.visibility = 'hidden'; a.cancel();
-  lb.style.visibility = 'visible';
-  const c = lb.animate([{ transform: 'rotateX(90deg)' }, { transform: 'rotateX(0deg)' }], { duration: dur * 0.5, easing: 'cubic-bezier(0,.4,.5,1)', fill: 'forwards' });
-  await c.finished.catch(() => {});
-  setHalf(b, text, tone);
-  lb.style.visibility = 'hidden'; c.cancel();
-  el._v = { text, tone };
+  if (reduced() || dur <= 0 || !el.animate) { paint(el, text, tone); return; }
+  const out = el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-.12em)' }], { duration: dur * 0.4, easing: 'ease-in', fill: 'forwards' });
+  await out.finished.catch(() => {});
+  paint(el, text, tone);
+  out.cancel();
+  await el.animate([{ opacity: 0, transform: 'translateY(.18em)' }, { opacity: 1, transform: 'none' }], { duration: dur * 0.6, easing: EASE }).finished.catch(() => {});
 }
 
 /** Pasang nilai langsung tanpa animasi. */
 export function setFlap(el, text, tone = '') {
   el._tok = (el._tok || 0) + 1;
   el._goal = { text, tone };
-  return step(el, text, tone, 0);
+  paint(el, text, tone);
+  return Promise.resolve();
 }
 
-/** Ikuti nilai terbaru tanpa menumpuk animasi: sel menyelesaikan baliknya dulu, lalu mengambil nilai paling akhir. */
-export async function follow(el, text, { tone = '', dur = 40 } = {}) {
+/** Ikuti nilai terbaru tanpa animasi (untuk penghitung yang berubah cepat). */
+export function follow(el, text, { tone = '' } = {}) {
   el._want = { text, tone };
-  if (el._run) return;
-  el._run = true;
-  try {
-    while (el._want.text !== el._v.text || el._want.tone !== el._v.tone) await step(el, el._want.text, el._want.tone, dur);
-  } finally { el._run = false; }
+  paint(el, text, tone);
+  return Promise.resolve();
 }
 
-/** Balik sel ke `text`, melewati beberapa nilai acak dulu seperti drum papan sungguhan. */
-export async function flipTo(el, text, { tone = '', steps = 4, dur = 70, drum = null, delay = 0 } = {}) {
+/** Ganti isi ke `text` dengan memudar. Panggilan yang lebih baru membatalkan yang lama. */
+export async function flipTo(el, text, { tone = '', dur = 280, delay = 0 } = {}) {
   const token = (el._tok = (el._tok || 0) + 1);
   el._goal = { text, tone };
   if (delay && !reduced()) await wait(delay);
-  if (!reduced()) {
-    for (let i = 0; i < steps; i++) {
-      if (el._tok !== token) return;
-      const next = drum ? drum[(drum.indexOf(el._v.text) + 1 + drum.length) % drum.length] : (text === ' ' && i === steps - 1 ? ' ' : pick());
-      await step(el, next, drum ? el._v.tone : '', dur);
-    }
-  }
   if (el._tok !== token) return;
-  await step(el, text, tone, dur);
+  await swap(el, text, tone, dur);
 }
 
-/** Baris sel huruf untuk teks pendek. Mengembalikan elemen baris; sel ada di `row.cells`. */
-export function word(text, { cls = '', pad = 0 } = {}) {
-  const row = h('span', { class: 'fw ' + cls, 'aria-hidden': 'true' });
-  row.cells = [...text.toUpperCase().padEnd(pad, ' ')].map((ch) => cell(ch));
-  row.append(...row.cells);
+/** Satu potongan teks utuh. Mengembalikan elemen pembungkus; potongannya ada di `row.cells` (satu elemen). */
+export function word(text, { cls = '' } = {}) {
+  const c = cell(text);
+  const row = h('span', { class: 'fw ' + cls, 'aria-hidden': 'true' }, c);
+  row.cells = [c];
   return row;
 }
 
-/** Tulis ulang isi baris sel (panjang baris tetap). */
+/** Tulis ulang isi potongan teks. */
 export function spell(row, text, opts = {}) {
-  const chars = [...text.toUpperCase().padEnd(row.cells.length, ' ')];
-  return Promise.all(row.cells.map((c, i) => flipTo(c, chars[i] ?? ' ', { ...opts, delay: (opts.delay || 0) + i * (opts.stagger ?? 0) })));
+  return flipTo(row.cells[0], text, opts);
 }
 
-/** Judul flap yang tetap terbaca: teks asli untuk pembaca layar, sel flap untuk mata. Kata boleh turun baris di layar sempit. */
+/** Hitung naik dari 0 ke `to` (bilangan bulat), lalu berhenti di nilai akhirnya. */
+export function countUp(row, to, { ms = 900 } = {}) {
+  const c = row.cells[0];
+  if (reduced()) { paint(c, String(to), ''); return; }
+  const t0 = performance.now();
+  const loop = (now) => {
+    const p = Math.min(1, (now - t0) / ms);
+    paint(c, String(Math.round(to * (1 - Math.pow(1 - p, 3)))), '');
+    if (p < 1) requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+/** Judul yang muncul kata demi kata. Teks asli untuk pembaca layar; tiap kata satu potongan teks. */
 export function flapTitle(tag, lines, attrs = {}, text = null) {
-  const rows = lines.map((l) => h('span', { class: 'fw-line', 'aria-hidden': 'true' }, ...l.split(' ').map((w) => word(w))));
+  const cells = [];
+  const rows = lines.map((l) => {
+    const words = l.split(' ').map((w) => { const c = cell(w); cells.push(c); return c; });
+    return h('span', { class: 'fw-line', 'aria-hidden': 'true' }, ...words.flatMap((c, i) => (i ? [' ', c] : [c])));
+  });
   const el = h(tag, { ...attrs, class: 'ft ' + (attrs.class || '') }, h('span', { class: 'sr' }, text ?? lines.join(' ')), ...rows);
-  el.cells = rows.flatMap((r) => [...r.children].flatMap((w) => w.cells));
+  el.cells = cells;
   return el;
 }
 
-/** Tampilkan judul dari sel kosong ke huruf akhirnya, berurutan dari kiri. */
-/** Kosongkan sel (huruf akhirnya diingat) supaya `reveal` bisa mengisinya nanti. */
+/** Sembunyikan potongan teks (tetap memakan tempat, jadi tata letak tidak bergeser) sampai `reveal` dipanggil. */
 export function blank(cells) {
   if (reduced()) return;
-  for (const c of cells) {
-    c._target ??= { ...c._v };
-    for (const x of c.children) setHalf(x, ' ', '');
-    c._v = { text: ' ', tone: '' };
-    c.classList.add('fl-sp');
-  }
+  for (const c of cells) { c._target = true; c.style.opacity = '0'; }
 }
 
-export function reveal(cells, { stagger = 22, steps = 5, dur = 64 } = {}) {
-  if (reduced()) return Promise.resolve();
-  blank(cells);
-  return Promise.all(cells.map((c, i) => {
-    const { text, tone } = c._target;
+/** Munculkan potongan teks berurutan: memudar masuk sambil naik sedikit. */
+export function reveal(cells, { stagger = 70 } = {}) {
+  if (reduced()) { cells.forEach((c) => { c.style.opacity = ''; delete c._target; }); return Promise.resolve(); }
+  return Promise.all(cells.map(async (c, i) => {
+    await wait(i * stagger);
+    c.style.opacity = '';
     delete c._target;
-    return flipTo(c, text, { tone, steps: text === ' ' ? 0 : steps, dur, delay: i * stagger });
+    if (!c.animate) return;
+    await c.animate([{ opacity: 0, transform: 'translateY(.22em)' }, { opacity: 1, transform: 'none' }], { duration: 560, easing: EASE }).finished.catch(() => {});
   }));
 }
 
-/** Kursor melintas: sel di bawahnya bergetar sebentar lalu kembali ke hurufnya. */
-export function rattleOnHover(root) {
-  if (reduced()) return;
-  root.addEventListener('pointerover', (e) => {
-    const c = e.target.closest?.('.fl');
-    if (!c || !root.contains(c) || c._busy || c._run || c.classList.contains('fl-w')) return;
-    const goal = c._goal ?? c._v;
-    if (goal.text === ' ' || c._target !== undefined) return;
-    c._busy = true;
-    flipTo(c, goal.text, { tone: goal.tone, steps: 2, dur: 56, drum: DIGITS.includes(goal.text) ? DIGITS : null })
-      .finally(() => { setTimeout(() => { c._busy = false; }, 140); });
-  });
-}
+/** Dulu menggetarkan huruf saat kursor melintas; kini sengaja tidak melakukan apa pun supaya tampilan tenang. */
+export function rattleOnHover() {}
 
-/** Label tombol yang membalik saat kursor masuk. Lebar label dikunci supaya tombol tidak bergoyang. */
+/** Dulu mengacak label tombol saat hover; kini tombol cukup memberi umpan balik lewat warna dan panah. */
 export function flapButton(btn) {
-  if (reduced()) return btn;
-  const label = btn.querySelector('.bl');
-  if (!label) return btn;
-  const text = label.textContent;
-  if (!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', text);
-  let busy = false;
-  btn.addEventListener('pointerenter', async () => {
-    if (busy) return;
-    busy = true;
-    label.style.minWidth = `${label.getBoundingClientRect().width}px`;
-    const chars = [...text];
-    for (let k = 0; k < 3; k++) {
-      label.textContent = chars.map((ch, i) => (ch === ' ' || i < k * (chars.length / 3) ? ch : pick())).join('');
-      await wait(45);
-    }
-    label.textContent = text; busy = false;
-  });
   return btn;
 }
 
-/** Jam WIB berflap di strip rambu. */
+/** Jam WIB di strip atas; menit berganti dengan memudar halus. */
 export function clock(host) {
   const fmt = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' });
-  const cells = [cell('0'), cell('0'), h('span', { class: 'fl-colon', 'aria-hidden': 'true' }, ':'), cell('0'), cell('0')];
+  const c = cell('--:--');
   const sr = h('span', { class: 'sr' });
-  host.replaceChildren(sr, ...cells, h('span', { class: 'clk-z', 'aria-hidden': 'true' }, 'WIB'));
-  const digits = [cells[0], cells[1], cells[3], cells[4]];
-  const tick = (first) => {
+  host.replaceChildren(sr, c, h('span', { class: 'clk-z', 'aria-hidden': 'true' }, 'WIB'));
+  const tick = () => {
     const s = fmt.format(new Date()).replace(/\D/g, '').padStart(4, '0');
     sr.textContent = `Pukul ${s.slice(0, 2)}.${s.slice(2)} WIB`;
-    digits.forEach((c, i) => { if (c._v.text !== s[i]) flipTo(c, s[i], { steps: first ? 3 : 1, dur: 90, drum: DIGITS, delay: first ? i * 60 : 0 }); });
+    flipTo(c, `${s.slice(0, 2)}:${s.slice(2)}`, { dur: 320 });
   };
-  tick(true);
-  setInterval(() => tick(false), 15000);
+  tick();
+  setInterval(tick, 15000);
 }
 
 /**
- * Penanda kursor: kotak kecil yang mengikuti penunjuk di beranda, melebar dan memberi label
+ * Penanda kursor: cincin kecil yang mengikuti penunjuk di beranda, melebar dan memberi label
  * di atas elemen bertanda `data-cur`. Kursor asli tetap tampil; hanya untuk mouse, tidak saat gerak-dikurangi.
  */
 export function cursorMark() {
@@ -213,20 +175,20 @@ let bootP = Promise.resolve();
 export const afterBoot = () => bootP;
 
 /**
- * Loader pembuka: flap mengeja nama produk sambil menghitung 000 sampai 100.
+ * Loader pembuka: nama produk muncul kata demi kata sambil persentase naik ke 100.
  * Sekali per sesi, bisa dilewati dengan klik atau tombol apa pun; gerak-dikurangi melewatinya.
  */
 export function bootLoader() {
   if (sessionStorage.getItem('gk-boot') || reduced()) return bootP;
   sessionStorage.setItem('gk-boot', '1');
-  const title = flapTitle('div', ['SMART PROJECT', 'GATEKEEPER'], { class: 'ld-title' });
-  const num = word('000', { cls: 'ld-num' });
+  const title = flapTitle('div', ['Smart Project', 'Gatekeeper'], { class: 'ld-title' });
+  const num = word('0', { cls: 'ld-num' });
   const bar = h('i');
   const el = h('div', { class: 'loader', role: 'status', 'aria-label': 'Memuat Smart Project Gatekeeper' },
     h('div', { class: 'ld-in' },
       title,
       h('div', { class: 'ld-foot' },
-        h('span', { class: 'ld-l' }, 'Menyiapkan papan penilaian'),
+        h('span', { class: 'ld-l' }, 'Menyiapkan penilaian'),
         h('span', { class: 'ld-n' }, num, h('span', { class: 'ld-pct', 'aria-hidden': 'true' }, '%')),
         h('span', { class: 'ld-bar', 'aria-hidden': 'true' }, bar))),
     h('span', { class: 'ld-skip' }, 'Klik atau tekan tombol apa pun untuk melewati'));
@@ -239,25 +201,21 @@ export function bootLoader() {
       done = true;
       el.classList.add('out');
       document.documentElement.classList.remove('booting');
-      setTimeout(() => { el.remove(); }, 380);
+      setTimeout(() => { el.remove(); }, 420);
       resolve();
     };
     el.addEventListener('click', finish);
     addEventListener('keydown', finish, { once: true });
-    reveal(title.cells, { stagger: 20, steps: 3, dur: 56 });
+    blank(title.cells);
+    reveal(title.cells, { stagger: 90 });
     const T = 800, t0 = performance.now();
-    let shown = 0;
     const loop = (now) => {
       if (done) return;
       const p = Math.min(1, (now - t0) / T);
       const v = Math.round(100 * (1 - Math.pow(1 - p, 3)));
       bar.style.transform = `scaleX(${v / 100})`;
-      if (v !== shown) {
-        shown = v;
-        const s = String(v).padStart(3, '0');
-        num.cells.forEach((c, i) => follow(c, s[i], { dur: 44 }));
-      }
-      if (p < 1) requestAnimationFrame(loop); else setTimeout(finish, 100);
+      follow(num.cells[0], String(v));
+      if (p < 1) requestAnimationFrame(loop); else setTimeout(finish, 120);
     };
     requestAnimationFrame(loop);
   });

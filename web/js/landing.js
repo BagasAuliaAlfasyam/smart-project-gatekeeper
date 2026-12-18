@@ -4,7 +4,7 @@
 import { h, clear, icon } from './util.js';
 import { api } from './api.js';
 import { lvl, SAMPLE_RISKY, SAMPLE_SAFE } from './gate.js';
-import { cell, word, flapTitle, reveal, blank, flipTo, setFlap, spell, rattleOnHover, flapButton, afterBoot, reduced, DIGITS } from './flap.js';
+import { cell, word, flapTitle, reveal, blank, flipTo, spell, countUp, flapButton, afterBoot, reduced } from './flap.js';
 
 const AUTH_KEY = 'gk-auth';
 const AUTH_HASH = 'b320b21b2d55a4f44ced6f33bcd89f244424eed2b6415bf326f318c7c2f9c57a';
@@ -17,14 +17,12 @@ async function check(user, pass) {
 
 const DEC = {
   GO: { label: 'GO', tone: 'go', say: 'GO' },
-  GO_BERSYARAT: { label: 'GO BERSYARAT', tone: 'cond', say: 'GO Bersyarat' },
+  GO_BERSYARAT: { label: 'GO Bersyarat', tone: 'cond', say: 'GO Bersyarat' },
   NO_GO: { label: 'NO-GO', tone: 'nogo', say: 'NO-GO' },
 };
-const STATUS_DRUM = ['MENILAI', 'GO', 'GO BERSYARAT', 'NO-GO'];
 const CLASS_ID = { Low: 'Rendah', Medium: 'Sedang', High: 'Tinggi', Critical: 'Kritis' };
 const CONTRACT = { 'Fixed-Price': 'Harga tetap', 'Time & Materials': 'Time & material', 'Cost-Plus': 'Cost-plus' };
 const dec2 = (v) => Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const NAME_CELLS = 26, CON_CELLS = 15;
 
 // Proyek contoh di papan: nilainya fiktif, keputusannya dihitung sistem di browser saat halaman dibuka.
 // `t` = nilai paling umum tiap isian (proyek rata-rata); `doc` = data dokumen contoh yang juga dipakai tiket hasil.
@@ -55,10 +53,10 @@ function boardSection() {
   const head = h('div', { class: 'brow head', role: 'row' },
     ['Jadwal', 'Proyek', 'Kontrak', 'Skor', 'Status'].map((t, i) => h('span', { role: 'columnheader', class: 'bc ' + COLS[i] }, t)));
   const rows = ROWS.map((r) => {
-    const name = word(r.name, { pad: NAME_CELLS });
-    const con = word('', { pad: CON_CELLS });
-    const sc = word('-,--');
-    const st = cell('MENILAI', { wide: true, tone: 'dim' });
+    const name = word(r.name);
+    const con = word('');
+    const sc = word('–');
+    const st = cell('Menilai', { wide: true, tone: 'dim' });
     const conSr = h('span', { class: 'sr' }, 'menunggu');
     const scSr = h('span', { class: 'sr' }, 'menunggu');
     const stSr = h('span', { class: 'sr' }, 'sedang dinilai');
@@ -71,7 +69,6 @@ function boardSection() {
     return { ...r, el, con, sc, st, conSr, scSr, stSr };
   });
   const table = h('div', { class: 'brd', role: 'table', 'aria-labelledby': 'bh-h', 'aria-describedby': 'bh-note' }, head, rows.map((r) => r.el));
-  rattleOnHover(table);
   const el = h('section', { class: 'lp board', 'aria-labelledby': 'bh-h' }, h('div', { class: 'lp-in' },
     h('div', { class: 'bh' },
       h('h2', { id: 'bh-h' }, 'Keberangkatan hari ini'),
@@ -83,16 +80,16 @@ function boardSection() {
 function applyRow(r, res, delay) {
   if (!res) {
     r.stSr.textContent = 'tidak dapat dihitung';
-    flipTo(r.st, 'GANGGUAN', { tone: 'dim', steps: 2, delay });
+    flipTo(r.st, 'Gangguan', { tone: 'dim', delay });
     return;
   }
   const d = DEC[res.p.decision];
   const con = CONTRACT[res.values.Contract_Type] || res.values.Contract_Type || '-';
   const s = res.p.risk_score.ensemble.toFixed(2).replace('.', ',');
   r.conSr.textContent = con; r.scSr.textContent = s; r.stSr.textContent = d.say;
-  spell(r.con, con, { steps: 2, dur: 60, stagger: 16, delay });
-  r.sc.cells.forEach((c, i) => (s[i] === ',' ? setFlap(c, ',') : flipTo(c, s[i], { drum: DIGITS, steps: 4, dur: 70, delay: delay + 120 + i * 50 })));
-  flipTo(r.st, d.label, { tone: d.tone, drum: STATUS_DRUM, steps: 4, dur: 120, delay: delay + 260 })
+  spell(r.con, con, { delay });
+  spell(r.sc, s, { delay: delay + 100 });
+  flipTo(r.st, d.label, { tone: d.tone, delay: delay + 200 })
     .then(() => r.el.classList.add(d.tone));
 }
 
@@ -104,11 +101,7 @@ function stmtSection(m) {
   const el = h('section', { class: 'lp stmt', 'aria-labelledby': 'st-h' }, h('div', { class: 'lp-in' },
     h('h2', { class: 'stmt-h', id: 'st-h' }, h('span', { class: 'sr' }, `${k} `), num, h('span', { class: 'stmt-t' }, ' dari 100 proyek berakhir berisiko tinggi')),
     h('p', { class: 'lede' }, `Pada ${n.toLocaleString('id-ID')} proyek simulasi yang dipelajari sistem, ${k} dari setiap 100 proyek berakhir dengan risiko tinggi atau kritis. Sebagian besar tandanya bisa dibaca dari data proposal, sebelum perusahaan terikat kontrak.`)));
-  const show = () => num.cells.forEach((c, i) => {
-    const t = c._v.text;
-    setFlap(c, '0');
-    flipTo(c, t, { drum: DIGITS, steps: 9, dur: 70, delay: i * 90 });
-  });
+  const show = () => countUp(num, k);
   return { el, show };
 }
 
@@ -155,7 +148,7 @@ function nearestLen(path, x, y, L) {
 
 function routeSection() {
   const map = h('div', { class: 'rt-map' });
-  const tkSt = cell('MENILAI', { wide: true, tone: 'dim' });
+  const tkSt = cell('Menilai', { wide: true, tone: 'dim' });
   const ticket = h('div', { class: 'tk', 'aria-hidden': 'true' }, h('span', { class: 'tk-n' }, 'Platform omnichannel ritel'), tkSt);
   const caps = h('ol', { class: 'rt-caps' }, CAPS.map((c, i) => h('li', { class: i === 0 ? 'on' : '' }, c)));
   const sec = h('section', { class: 'lp rt', 'aria-labelledby': 'rt-h' },
@@ -198,8 +191,8 @@ function routeSection() {
     [...caps.children].forEach((li, i) => li.classList.toggle('on', i === ph));
     sec.classList.toggle('at', ph >= 1);
     sec.classList.toggle('held', ph === 2);
-    if (ph >= 1) flipTo(tkSt, verdict.label, { tone: verdict.tone, drum: STATUS_DRUM, steps: 4, dur: 110 });
-    else flipTo(tkSt, 'MENILAI', { tone: 'dim', steps: 0, dur: 90 });
+    if (ph >= 1) flipTo(tkSt, verdict.label, { tone: verdict.tone });
+    else flipTo(tkSt, 'Menilai', { tone: 'dim', dur: 200 });
   }
   function update() {
     if (!geo) return;
@@ -284,14 +277,14 @@ export async function mountLanding(root) {
     fetch('data/modelling.json').then((r) => r.json()),
     fetch('data/demo/nogo.json').then((r) => r.json()),
   ]);
-  const title = flapTitle('h1', ['CEGAH RUGI', 'SEBELUM KONTRAK'], { class: 'h-title', id: 'h-t' }, 'Cegah rugi sebelum kontrak');
+  const title = flapTitle('h1', ['Cegah rugi', 'sebelum kontrak'], { class: 'h-title', id: 'h-t' }, 'Cegah rugi sebelum kontrak');
   const board = boardSection();
   const stmt = stmtSection(m);
   const band = bandSection();
   const route = routeSection();
   const pass = passSection(rec);
   const proof = proofSection(m);
-  const closing = flapTitle('h2', ['NILAI PROYEK ANDA'], { class: 'cl-h', id: 'cl-h' }, 'Nilai proyek Anda');
+  const closing = flapTitle('h2', ['Nilai proyek Anda'], { class: 'cl-h', id: 'cl-h' }, 'Nilai proyek Anda');
 
   clear(root).append(
     h('section', { class: 'lp hero2', 'aria-labelledby': 'h-t' }, h('div', { class: 'lp-in' },
@@ -309,12 +302,11 @@ export async function mountLanding(root) {
       h('p', null, 'Prototipe Tugas Besar ILT 5 (pelatihan AI internal Neuronworks), bukan produk komersial. Data latih adalah data simulasi dari Kaggle (CDLA-Permissive-1.0), bukan data proyek Neuronworks.'),
       h('a', { href: 'https://github.com/BagasAuliaAlfasyam/smart-project-gatekeeper', rel: 'noopener' }, 'Kode sumber di GitHub'))),
   );
-  [title, closing].forEach((t) => rattleOnHover(t));
   route.build();
 
-  // Judul muncul huruf demi huruf setelah loader pembuka selesai.
+  // Judul muncul kata demi kata setelah loader pembuka selesai.
   blank(title.cells);
-  afterBoot().then(() => reveal(title.cells, { stagger: 18, steps: 3, dur: 56 }));
+  afterBoot().then(() => reveal(title.cells, { stagger: 90 }));
 
   // Status papan dihitung sistem untuk setiap proyek contoh.
   const results = api.schema().then((schema) => {
@@ -338,9 +330,9 @@ export async function mountLanding(root) {
   const later = new Map();
   board.rows.forEach((r, i) => later.set(r.el, () => results.then((res) => applyRow(r, res[i], slot()))));
   later.set(stmt.el, stmt.show);
-  later.set(pass.el, () => reveal(pass.cells, { stagger: 30, steps: 4, dur: 70 }));
-  later.set(proof.el, () => reveal(proof.cells, { stagger: 20, steps: 4, dur: 64 }));
-  later.set(closing, () => reveal(closing.cells, { stagger: 22, steps: 3, dur: 56 }));
+  later.set(pass.el, () => reveal(pass.cells, { stagger: 120 }));
+  later.set(proof.el, () => reveal(proof.cells, { stagger: 90 }));
+  later.set(closing, () => reveal(closing.cells, { stagger: 90 }));
   blank([...pass.cells, ...proof.cells, ...closing.cells]);
   const io = new IntersectionObserver((ents) => ents.forEach((e) => {
     if (!e.isIntersecting) return;
@@ -387,13 +379,12 @@ export function mountLogin(root, onDone) {
     pass.value = '';
     onDone();
   });
-  const t = flapTitle('div', ['AKSES', 'TIM INTERNAL'], { class: 'lg-t' }, 'Akses tim internal');
+  const t = flapTitle('div', ['Akses', 'tim internal'], { class: 'lg-t' }, 'Akses tim internal');
   clear(root).append(h('div', { class: 'lg-wrap' },
     h('aside', { class: 'lg-side' },
       t,
       h('p', null, 'Dashboard teknis memuat alur pembuatan sistem penilaian, pengaturan, dan pemantauannya.'),
       h('p', { class: 'lg-note' }, 'Login di situs demo ini diperiksa di browser, tanpa server.')),
     form));
-  rattleOnHover(t);
   setTimeout(() => user.focus(), 50);
 }

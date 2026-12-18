@@ -2,7 +2,7 @@ import { api, loadDemoManifest, loadDemoFile } from './api.js';
 import { onConfig, inferenceIsDefault, resetConfig, describeChanges, activeProfile, isDirty, offlineChanges, getConfig, PROCESSES, DEFAULT_ID } from './config.js';
 import { h, clear, icon, pct, fmtNum, DECISION, CLASS_LABEL, CLASS_COLOR, errorBox } from './util.js';
 import { productionVersion, onChange as onRegistry } from './mlops/service.js';
-import { cell, word, flipTo, setFlap, reduced, flapButton, DIGITS } from './flap.js';
+import { cell, word, flipTo, spell, reduced, flapButton } from './flap.js';
 import { refreshKurs, kursNote, toIdr, toIdrRound, toUsd, fmtRpShort } from './kurs.js';
 
 const MAX_CHARS = 40000;
@@ -465,7 +465,7 @@ export function mountGate(root) {
   const fmtSec = (ms) => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dtk`;
   const STATUS_TEXT = { waiting: 'Menunggu', running: 'Berjalan', done: 'Selesai', failed: 'Gagal', skipped: 'Dilewati', unavailable: 'Tidak tersedia' };
 
-  const FLAP_TEXT = { waiting: 'MENUNGGU', running: 'BERJALAN', done: 'SELESAI', failed: 'GAGAL', skipped: 'DILEWATI', unavailable: 'TIDAK ADA' };
+  const FLAP_TEXT = { waiting: 'Menunggu', running: 'Berjalan', done: 'Selesai', failed: 'Gagal', skipped: 'Dilewati', unavailable: 'Tidak ada' };
   const FLAP_TONE = { waiting: 'dim', failed: 'nogo', skipped: 'dim', unavailable: 'dim' };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // Setiap tahap tampil minimal sebentar supaya urutan pemeriksaan terbaca; waktu yang dicatat tetap waktu proses asli.
@@ -481,7 +481,7 @@ export function mountGate(root) {
     st.forEach((d) => {
       const r = {
         li: h('li'), lab: h('span', { class: 'ck-l' }, pub ? d.pub : d.label), sr: h('span', { class: 'sr' }),
-        flap: cell('MENUNGGU', { wide: true, tone: 'dim' }), t: h('span', { class: 'ck-t tnum tech' }), res: h('span', { class: 'ck-r tech' }),
+        flap: cell('Menunggu', { wide: true, tone: 'dim' }), t: h('span', { class: 'ck-t tnum tech' }), res: h('span', { class: 'ck-r tech' }),
         why: h('span', { class: 'ck-r ck-p pub-only' }),
       };
       r.li.append(h('span', { class: 'ck-a' }, r.lab, h('span', { class: 'ck-w tech' }, d.where)), h('span', { class: 'ck-s' }, r.sr, r.flap), r.t, r.res, r.why);
@@ -495,7 +495,7 @@ export function mountGate(root) {
       r.li.className = `s-${d.status}`;
       if (!pub) r.lab.textContent = d.label;
       r.sr.textContent = STATUS_TEXT[d.status];
-      if ((r.flap._goal?.text ?? 'MENUNGGU') !== FLAP_TEXT[d.status]) flipTo(r.flap, FLAP_TEXT[d.status], { tone: FLAP_TONE[d.status] || '', steps: 1, dur: 110 });
+      if ((r.flap._goal?.text ?? 'Menunggu') !== FLAP_TEXT[d.status]) flipTo(r.flap, FLAP_TEXT[d.status], { tone: FLAP_TONE[d.status] || '', dur: 220 });
       const ms = d.status === 'running' ? performance.now() - d.t0 : d.ms;
       r.t.textContent = ['running', 'done', 'failed'].includes(d.status) ? fmtSec(ms) : '';
       r.res.textContent = d.summary;
@@ -533,11 +533,10 @@ export function mountGate(root) {
   }
 
   // Keputusan besar di pop up: flap berputar melewati semua status sampai berhenti di keputusan.
-  const DEC_FLAP = { GO: 'GO', GO_BERSYARAT: 'GO BERSYARAT', NO_GO: 'NO-GO' };
-  const DEC_DRUM = ['MENILAI', 'GO', 'GO BERSYARAT', 'NO-GO'];
+  const DEC_FLAP = { GO: 'GO', GO_BERSYARAT: 'GO Bersyarat', NO_GO: 'NO-GO' };
   function verdictBlock() {
-    const dec = cell('MENILAI', { wide: true, tone: 'dim' });
-    const sc = word('-,--');
+    const dec = cell('Menilai', { wide: true, tone: 'dim' });
+    const sc = word('–');
     const live = h('p', { class: 'sr', 'aria-live': 'polite' });
     const why = h('p', { class: 'bp-why' }, 'Keputusan muncul setelah semua pemeriksaan selesai.');
     const meta = h('p', { class: 'bp-meta' });
@@ -550,8 +549,8 @@ export function mountGate(root) {
       el,
       async show(p, heavy) {
         const d = DECISION[p.decision], s = p.risk_score.ensemble.toFixed(2).replace('.', ',');
-        sc.cells.forEach((c, i) => (s[i] === ',' ? setFlap(c, ',') : flipTo(c, s[i], { drum: DIGITS, steps: 6, dur: 64, delay: i * 70 })));
-        await flipTo(dec, DEC_FLAP[p.decision], { tone: d.cls, drum: DEC_DRUM, steps: 4, dur: 120 });
+        spell(sc, s, { dur: 360 });
+        await flipTo(dec, DEC_FLAP[p.decision], { tone: d.cls, dur: 420, delay: 120 });
         live.textContent = `Keputusan gate: ${d.label}. Skor risiko ${s}.`;
         why.textContent = WHY[p.decision];
         meta.replaceChildren(`Tingkat risiko ${CLASS_LABEL[p.label] || p.label} · keyakinan ${pct(p.confidence, 0)}`, h('span', { class: 'tech' }, ` · model ${p.model_version}`));
@@ -559,7 +558,7 @@ export function mountGate(root) {
         el.classList.add(d.cls);
       },
       fail() {
-        flipTo(dec, 'GAGAL', { tone: 'dim', steps: 1 });
+        flipTo(dec, 'Gagal', { tone: 'dim' });
         live.textContent = 'Penilaian gagal.';
         why.textContent = 'Penilaian berhenti sebelum keputusan tersedia. Keterangannya ada di bawah.';
       },
