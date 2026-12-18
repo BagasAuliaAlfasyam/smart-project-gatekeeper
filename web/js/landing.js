@@ -1,6 +1,7 @@
 // Halaman publik: beranda (branding) dan halaman masuk. Login di situs statis ini hanya gerbang tampilan
 // di browser (tanpa server); bagian teknis tetap berupa berkas statis publik.
 import { h, clear, icon, pct, CLASS_COLOR, CLASS_LABEL } from './util.js';
+import { lvl } from './gate.js';
 
 const AUTH_KEY = 'gk-auth';
 const AUTH_HASH = 'b320b21b2d55a4f44ced6f33bcd89f244424eed2b6415bf326f318c7c2f9c57a';
@@ -24,7 +25,7 @@ function sampleCard(rec) {
     h('p', { class: 'sc-proj' }, 'Contoh: platform omnichannel ritel, kontrak harga tetap, tim junior.'),
     h('div', { class: 'sc-level' }, h('span', null, 'Tingkat risiko'), h('span', { class: 'sc-bar' }, ...CLASSES.map((c) => h('i', { style: `width:${(p.proba.ensemble[c] * 100).toFixed(1)}%;background:${CLASS_COLOR[c]}`, title: `${CLASS_LABEL[c]} ${pct(p.proba.ensemble[c], 1)}` }))), h('b', null, CLASS_LABEL[p.label])),
     h('div', { class: 'sc-why' }, h('span', null, 'Penyebab utama'),
-      h('ul', null, ...top.map((d) => h('li', null, h('b', null, d.label.replace(/ \(0-1\)$/, '')), ` ${String(d.value)}, biasanya ${String(d.typical_value)}`)))),
+      h('ul', null, ...top.map((d) => h('li', null, h('b', null, d.label.replace(/ \(0-1\)$/, '')), ` ${String(lvl(d.value))}, biasanya ${String(lvl(d.typical_value))}`)))),
     h('figcaption', null, 'Contoh hasil penilaian untuk satu dokumen proyek fiktif.'));
 }
 

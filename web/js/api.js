@@ -53,7 +53,7 @@ export const api = {
     const hit = recs.find((r) => sameFeatures(features, r.rec.features));
     if (!hit) {
       throw unavailable('Butuh LLM yang berjalan di server lokal',
-        'Memo GenAI ditulis oleh LLM yang berjalan di server lokal, sehingga tidak tersedia untuk input form di situs statis ini. Keputusan, probabilitas, dan faktor penentu di atas dihitung langsung di browser. Pilih dokumen contoh untuk melihat memo rekaman LLM lokal, atau lihat video demo.');
+        'Memo rekomendasi lengkap tersedia untuk dokumen contoh di tab Dari dokumen. Untuk isian form, keputusan, skor risiko, dan penyebab utama di atas sudah dapat dipakai sebagai bahan pembahasan.');
     }
     return { ...hit.rec.recommendation, model: `${hit.rec.llm_model} (rekaman ${hit.rec.recorded_at})` };
   },

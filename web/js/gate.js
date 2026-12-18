@@ -5,6 +5,26 @@ const MAX_CHARS = 40000;
 const MANY_ASSUMED = 10;
 const TOTAL_FIELDS = 40;
 
+// Label tampilan pilihan; nilai yang dikirim ke model tetap nilai aslinya.
+const LEVEL_LABEL = {
+  Low: 'Rendah', Medium: 'Sedang', High: 'Tinggi', Critical: 'Kritis', Strict: 'Sangat ketat', Extreme: 'Ekstrem',
+  Junior: 'Junior', Mixed: 'Campuran', Senior: 'Senior', Expert: 'Ahli',
+  Volatile: 'Sering berubah', Moderate: 'Cukup', Stable: 'Stabil',
+  New: 'Baru bagi tim', Familiar: 'Sudah dikenal',
+  Poor: 'Buruk', Excellent: 'Sangat baik', Good: 'Baik', Limited: 'Terbatas', Basic: 'Dasar',
+  Weak: 'Lemah', Strong: 'Kuat',
+  'Junior PM': 'PM junior', 'Mid-level PM': 'PM menengah', 'Senior PM': 'PM senior', 'Certified PM': 'PM bersertifikat',
+  'Ad-hoc': 'Belum baku', Defined: 'Terdefinisi', Managed: 'Terkelola', Optimizing: 'Terus dioptimalkan',
+  'Legacy/Unstable': 'Lama / kurang stabil', 'Modern/Stable': 'Modern / stabil',
+  'First-time': 'Klien baru', Occasional: 'Sesekali', Regular: 'Rutin', Strategic: 'Strategis',
+  Formal: 'Formal', Advanced: 'Lanjut',
+  'Fully Remote': 'Sepenuhnya jarak jauh', Hybrid: 'Hybrid', 'Partially Colocated': 'Sebagian satu lokasi', 'Fully Colocated': 'Satu lokasi',
+  Construction: 'Konstruksi', Manufacturing: 'Manufaktur', Marketing: 'Pemasaran', Healthcare: 'Kesehatan',
+  External: 'Eksternal', Internal: 'Internal', Government: 'Pemerintah',
+  'Time & Materials': 'Time & Materials', 'Fixed-Price': 'Harga tetap (fixed price)', 'Cost-Plus': 'Cost-plus',
+};
+export const lvl = (v) => LEVEL_LABEL[v] ?? v;
+
 // Contoh pengisian form (nilai mengikuti docs/api.md)
 const SAMPLE_RISKY = {
   Project_Type: 'IT', Team_Size: 8, Project_Budget_USD: 400000, Estimated_Timeline_Months: 8, Complexity_Score: 6,
@@ -43,8 +63,8 @@ export function mountGate(root) {
   root.append(h('div', { class: 'gate' }, inputPanel, resultBox));
 
   // ---------- panel input ----------
-  const tabForm = h('button', { role: 'tab', id: 'tab-form', onclick: () => setMode('form') }, 'Isi form');
-  const tabDoc = h('button', { role: 'tab', id: 'tab-doc', onclick: () => setMode('doc') }, 'Dokumen');
+  const tabForm = h('button', { role: 'tab', id: 'tab-form', onclick: () => setMode('form') }, 'Isi data proyek');
+  const tabDoc = h('button', { role: 'tab', id: 'tab-doc', onclick: () => setMode('doc') }, 'Dari dokumen');
   const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Mode input' }, tabForm, tabDoc);
   const body = h('div', { class: 'scroll' });
   const submit = h('button', { class: 'btn primary', onclick: run }, 'Nilai proyek');
@@ -94,20 +114,27 @@ export function mountGate(root) {
     if (!S.schema) return h('div', { class: 'muted' }, 'Memuat skema form...');
     const wrap = h('div');
     const nOpt = S.schema.optional_features.length, nReq = TOTAL_FIELDS - nOpt;
-    wrap.append(h('div', { class: 'row', style: 'margin-bottom:12px' },
-      h('button', { class: 'btn sm', onclick: () => fillAll(SAMPLE_RISKY) }, 'Isi contoh berisiko'),
-      h('button', { class: 'btn sm', onclick: () => fillAll(SAMPLE_SAFE) }, 'Isi contoh aman'),
-      h('button', { class: 'btn sm', onclick: () => fillAll(typicalValues()) }, 'Nilai tipikal'),
-      h('span', { class: 'small muted' }, `${nReq} field wajib, ${nOpt} opsional. Opsional boleh dikosongkan.`)));
+    wrap.append(h('div', { class: 'quick' },
+      h('span', { class: 'quick-l' }, 'Mulai dari contoh'),
+      h('div', { class: 'quick-b' },
+        h('button', { class: 'btn sm', onclick: () => fillAll(SAMPLE_RISKY) }, 'Proyek berisiko'),
+        h('button', { class: 'btn sm', onclick: () => fillAll(SAMPLE_SAFE) }, 'Proyek aman'),
+        h('button', { class: 'btn sm', onclick: () => fillAll(typicalValues()) }, 'Nilai rata-rata')),
+      h('p', { class: 'quick-n' }, `Ubah isian sesuai proyek Anda. ${nReq} isian wajib, ${nOpt} boleh dikosongkan.`)));
+    groupCnt.length = 0;
     S.schema.groups.forEach((g, i) => {
       const grid = h('div', { class: 'fields' });
       g.fields.forEach((name) => grid.append(buildField(name)));
       const opt = g.fields.filter((n) => !isRequired(n)).length;
-      wrap.append(h('details', { class: 'grp', open: i < 2 }, h('summary', null, g.title,
-        h('span', { class: 'cnt' }, `${g.fields.length} field${opt ? ` · ${opt} opsional` : ''}`)), grid));
+      const cnt = h('span', { class: 'cnt', dataset: { g: i } });
+      wrap.append(h('details', { class: 'grp', open: i < 2 }, h('summary', null,
+        h('span', { class: 'gn' }, String(i + 1)), h('span', { class: 'gt' }, g.title), cnt), grid));
+      groupCnt.push({ el: cnt, fields: g.fields });
     });
+    queueMicrotask(markValid);
     return wrap;
   }
+  const groupCnt = [];
   const metaOf = (name) => S.schema.numeric[name] || S.schema.ordinal[name] || S.schema.nominal[name];
   const isRequired = (name) => metaOf(name).required !== false;
   function buildField(name) {
@@ -118,21 +145,21 @@ export function mountGate(root) {
     let ctl, hint = null;
     if (sc.numeric[name]) {
       ctl = h('input', { id, type: 'number', step: 'any', min: meta.min, max: meta.max, inputmode: 'decimal', value: S.values[name] ?? '' });
-      if (!req) ctl.placeholder = 'kosong: pakai nilai tipikal';
-      hint = `Rentang ${fmtNum(meta.min)} sampai ${fmtNum(meta.max)}`;
+      if (!req) ctl.placeholder = 'Boleh dikosongkan';
+      hint = `${fmtNum(meta.min)} – ${fmtNum(meta.max)}`;
       ctl.addEventListener('input', () => { S.values[name] = ctl.value === '' ? null : Number(ctl.value); markValid(); });
     } else {
       ctl = h('select', { id });
-      if (!req) ctl.append(h('option', { value: '' }, meta.nullable ? '(tidak disebutkan)' : '(kosong: pakai nilai tipikal)'));
+      if (!req) ctl.append(h('option', { value: '' }, meta.nullable ? 'Tidak disebutkan' : 'Kosongkan (pakai nilai rata-rata)'));
       else ctl.append(h('option', { value: '' }, 'Pilih...'));
-      meta.levels.forEach((l) => ctl.append(h('option', { value: l }, l)));
+      meta.levels.forEach((l) => ctl.append(h('option', { value: l }, lvl(l))));
       ctl.value = S.values[name] == null ? '' : S.values[name];
       ctl.addEventListener('change', () => { S.values[name] = ctl.value === '' ? null : ctl.value; markValid(); });
     }
     if (req) { ctl.required = true; ctl.setAttribute('aria-required', 'true'); }
     fieldEls[name] = ctl;
     return h('div', { class: 'field', dataset: { name } },
-      h('label', { for: id }, meta.label, h('span', { class: 'req ' + (req ? 'must' : 'opt') }, req ? 'Wajib' : 'Opsional')),
+      h('label', { for: id }, meta.label, req ? null : h('span', { class: 'req opt' }, 'opsional')),
       ctl,
       h('div', { class: 'hint' }, hint ? h('div', null, hint) : null, h('div', { class: 'src' }, `Sumber: ${meta.source}`)));
   }
@@ -146,6 +173,12 @@ export function mountGate(root) {
   function markValid() {
     if (!S.schema) return;
     for (const name of Object.keys(fieldEls)) fieldEls[name].closest('.field')?.classList.toggle('bad', !!fieldProblem(name));
+    for (const { el, fields } of groupCnt) {
+      const req = fields.filter(isRequired);
+      const ok = req.filter((n) => !fieldProblem(n)).length;
+      el.textContent = ok === req.length ? 'Lengkap' : `${ok} dari ${req.length} wajib terisi`;
+      el.classList.toggle('ok', ok === req.length);
+    }
   }
   function collectForm() {
     const out = {}; const bad = []; let first = null;
@@ -357,7 +390,7 @@ export function mountGate(root) {
       clear(area).append(...renderDecision(res, memoSlot));
       memoSlot.append(h('div', { class: 'panel memo', role: 'status' }, h('div', { class: 'ph' }, 'Memo gate'),
         h('div', { class: 'memo-wait' }, h('strong', null, 'Memo gate sedang disusun…'),
-          h('p', { class: 'small muted' }, useLlm ? 'LLM menyusun memo dengan rujukan knowledge base. Keputusan di atas sudah final dan tidak berubah.' : 'Memo disusun dari template dan knowledge base.'),
+          h('p', { class: 'small muted' }, 'Memo disusun dengan rujukan praktik manajemen proyek. Keputusan di atas sudah final dan tidak berubah.'),
           h('div', { class: 'bar-indet' }, h('i')))));
 
       // memo GenAI (RAG): kegagalan di sini tidak membatalkan keputusan
@@ -406,7 +439,7 @@ export function mountGate(root) {
         h('div', { class: 'big' }, p.risk_score.ensemble.toFixed(2)),
         h('div', { class: 'cls' }, `Kelas ${CLASS_LABEL[p.label] || p.label}`),
         h('div', { class: 'meter', role: 'img', 'aria-label': `Skor risiko ${p.risk_score.ensemble.toFixed(2)} dari 1` }, h('i', { style: `width:${Math.round(p.risk_score.ensemble * 100)}%` })),
-        h('div', { class: 'sub' }, `Keyakinan ${pct(p.confidence, 0)} · model ${p.model_version}`)),
+        h('div', { class: 'sub' }, `Keyakinan ${pct(p.confidence, 0)}`, h('span', { class: 'tech' }, ` · model ${p.model_version}`))),
       heavy ? h('div', { class: 'screening', role: 'alert' }, icon('warn'), 'Hanya cocok untuk penyaringan awal, bukan keputusan gate.') : null));
 
     // kelengkapan data (mode form dan dokumen)
@@ -415,7 +448,7 @@ export function mountGate(root) {
       const isDoc = res.input_mode === 'text';
       const notStatedEl = notStated.length ? h('p', { class: 'small', style: 'margin-top:8px' },
         h('strong', null, `${notStated.length} data tidak disebutkan`),
-        ' (dibiarkan kosong, tidak diasumsikan; model membacanya sebagai "tidak disebutkan"): ', notStated.map(labelOf).join(', '), '.') : null;
+        ' (dibiarkan kosong dan dibaca sebagai "tidak disebutkan"): ', notStated.map(labelOf).join(', '), '.') : null;
       if (assumed.length === 0) {
         out.append(h('div', { class: 'complete none' },
           h('h3', null, icon('check'), `0 dari ${TOTAL_FIELDS} data diasumsikan. ${isDoc ? 'Seluruh atribut wajib disebut di dokumen.' : 'Seluruh field terisi dari input.'}`), notStatedEl));
@@ -423,9 +456,9 @@ export function mountGate(root) {
         out.append(h('div', { class: 'complete' + (heavy ? ' heavy' : '') },
           h('h3', null, icon('warn'), `${assumed.length} dari ${TOTAL_FIELDS} data diasumsikan`),
           h('p', { class: 'small', style: 'margin-top:4px' }, heavy
-            ? 'Terlalu banyak data tidak disebut di dokumen sehingga diisi nilai tipikal data training. Hasil ini hanya cocok untuk penyaringan awal, bukan keputusan gate. Lengkapi dokumen lalu nilai ulang.'
-            : isDoc ? 'Data berikut tidak disebut di dokumen dan diisi nilai tipikal data training. Lengkapi dokumen bila ingin hasil yang lebih dapat diandalkan.'
-              : 'Field opsional berikut dikosongkan dan diisi nilai tipikal data training. Isi bila datanya tersedia agar hasil lebih akurat.'),
+            ? 'Terlalu banyak data tidak disebut di dokumen sehingga diisi nilai rata-rata proyek. Hasil ini hanya cocok untuk penyaringan awal, bukan keputusan gate. Lengkapi dokumen lalu nilai ulang.'
+            : isDoc ? 'Data berikut tidak disebut di dokumen dan diisi nilai rata-rata proyek. Lengkapi dokumen bila ingin hasil yang lebih dapat diandalkan.'
+              : 'Isian opsional berikut dikosongkan dan diisi nilai rata-rata proyek. Lengkapi bila datanya tersedia agar hasil lebih akurat.'),
           h('div', { class: 'chips' }, assumed.map((f) => h('span', { class: 'chip' }, labelOf(f)))), notStatedEl));
       }
     }
@@ -440,7 +473,7 @@ export function mountGate(root) {
 
     // fitur
     out.append(h('details', { class: 'panel grp', style: 'padding:0' },
-      h('summary', { style: 'padding:12px 18px' }, `Data input yang dipakai model (${Object.keys(res.features).length} field)`),
+      h('summary', { style: 'padding:12px 18px' }, `Data proyek yang dinilai (${Object.keys(res.features).length} isian)`),
       h('div', { class: 'pb' }, h('div', { class: 'feat-grid' }, Object.entries(res.features).map(([k, v]) =>
         h('div', { class: assumed.includes(k) ? 'asm' : '' }, h('span', null, labelOf(k)), h('span', { class: 'tnum' }, v == null ? '(kosong)' : String(v))))))));
 
@@ -487,12 +520,12 @@ export function mountGate(root) {
     p.drivers.forEach((d) => {
       const up = d.impact >= 0;
       ul.append(h('li', null,
-        h('div', null, h('div', { class: 'nm' }, d.label), h('div', { class: 'val' }, `Nilai ${d.value}, tipikal ${d.typical_value}`)),
+        h('div', null, h('div', { class: 'nm' }, d.label), h('div', { class: 'val' }, `Proyek ini: ${lvl(d.value)} · umumnya: ${lvl(d.typical_value)}`)),
         h('div', { class: 'track', role: 'img', 'aria-label': `${d.label}: ${d.direction}` }, h('i', { class: up ? 'up' : 'down', style: `left:0;width:${Math.max(3, (Math.abs(d.impact) / maxI) * 100)}%` })),
         h('div', { class: 'dirn ' + (up ? 'up' : 'down') }, `${up ? '+' : '-'}${Math.abs(d.impact).toFixed(3)}`, h('small', null, up ? 'menaikkan risiko' : 'menurunkan risiko'))));
     });
     return h('div', null,
-      h('p', { class: 'small muted', style: 'margin-bottom:6px' }, 'Perubahan skor risiko bila fitur diganti nilai tipikal data training (occlusion).'),
+      h('p', { class: 'small muted', style: 'margin-bottom:6px' }, 'Seberapa besar tiap faktor menaikkan atau menurunkan skor risiko dibanding proyek pada umumnya.', h('span', { class: 'tech' }, ' Metode: occlusion terhadap nilai tipikal data latih.')),
       sat ? h('p', { class: 'small', style: 'margin-bottom:6px' }, 'Prediksi sudah jenuh (probabilitas mendekati 0 atau 1), sehingga selisih skor kecil.') : null, ul);
   }
   function memoPanel(rec) {
@@ -544,10 +577,18 @@ export function mountGate(root) {
   }).catch((err) => { clear(body).append(errorBox(err)); });
 
   function showEmpty() {
-    clear(resultBox).append(h('div', { class: 'panel empty' },
-      h('h2', null, 'Belum ada penilaian'),
-      h('p', null, 'Isi atribut proyek, atau pilih dokumen contoh, lalu tekan Nilai proyek. Keputusan GO, GO Bersyarat atau NO-GO muncul di sini beserta alasannya.'),
-      h('ol', null, h('li', null, 'Form: 40 atribut proyek (32 wajib, 8 opsional) yang diketahui sebelum proyek berjalan.'), h('li', null, 'Dokumen contoh: atribut dibaca otomatis dari TOR, BRD, BoQ, dan dokumen lain.'), h('li', null, 'Hasil memuat keputusan, skor risiko, faktor penyebab risiko, serta memo mitigasi dengan sumber.'))));
+    const tryRisky = () => { setMode('form'); fillAll(SAMPLE_RISKY); run(); };
+    clear(resultBox).append(h('div', { class: 'panel empty empty-v2' },
+      h('p', { class: 'eyebrow' }, 'Hasil penilaian'),
+      h('h2', null, 'Rekomendasi muncul di sini'),
+      h('p', null, 'Isi data proyek di sebelah kiri atau pilih dokumen contoh, lalu tekan Nilai proyek.'),
+      h('div', { class: 'dec-preview', 'aria-hidden': 'true' },
+        h('span', { class: 'dp go' }, 'GO'), h('span', { class: 'dp cond' }, 'GO Bersyarat'), h('span', { class: 'dp nogo' }, 'NO-GO')),
+      h('ul', { class: 'empty-list' },
+        h('li', null, h('b', null, 'Keputusan'), ' layak diajukan, layak dengan syarat, atau perlu revisi.'),
+        h('li', null, h('b', null, 'Skor risiko'), ' beserta tingkat risiko proyek.'),
+        h('li', null, h('b', null, 'Penyebab utama'), ' dan saran mitigasi yang bisa dibahas tim.')),
+      h('button', { class: 'btn', onclick: tryRisky }, 'Coba dengan contoh proyek berisiko')));
   }
 }
 
