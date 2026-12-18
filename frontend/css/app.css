@@ -246,7 +246,7 @@ textarea.paste { min-height: 130px; font: .875rem/1.45 var(--mono); resize: vert
 .cond-list li { counter-increment: c; display: flex; gap: 12px; padding: 10px 14px; background: var(--cond-bg); border: 1px solid #ecc66a; border-radius: 5px; margin-bottom: 6px; color: var(--cond-ink); }
 .cond-list li::before { content: counter(c); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--cond); color: var(--ink); font-weight: 700; display: grid; place-items: center; font-size: .8125rem; }
 .rec td { vertical-align: top; }
-.rec td:first-child { min-width: 260px; width: 40%; }
+.rec td:first-child { min-width: 220px; width: 38%; }
 .rec .chip.src { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .rec .act { font-weight: 600; }
 .rec .why { color: var(--muted); font-size: .875rem; margin-top: 2px; }
@@ -327,7 +327,7 @@ textarea.paste { min-height: 130px; font: .875rem/1.45 var(--mono); resize: vert
 
 a.btn { color: var(--text); }
 a.btn.primary { color: #fff; }
-.rec td:last-child { min-width: 200px; }
+.rec td:last-child { min-width: 140px; }
 .rec .chip.src { display: block; width: 100%; word-break: break-all; }
 input[type="file"]::file-selector-button { font: inherit; font-weight: 600; min-height: 32px; padding: 0 12px; margin-right: 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); cursor: pointer; }
 input[type="file"]::file-selector-button:hover { background: var(--page); }
