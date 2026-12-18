@@ -20,7 +20,7 @@ const MODEL_NAMES = { ml: 'ML · Logistic Regression', dl: 'DL · MLP (PyTorch)'
 let dataP;
 const data = () => (dataP ||= fetch('data/modelling.json').then((r) => r.json()));
 let engP;
-const engine = () => (engP ||= loadEngine('data/model.json'));
+const engine = () => (engP ||= loadEngine('data/model'));
 
 // ---------- komponen kecil ----------
 function seg(label, options, value, onChange) {
@@ -144,7 +144,7 @@ function pageEDA(d) {
 async function tryBox() {
   const [eng, idx] = await Promise.all([engine(), fetch('demo/index.json').then((r) => r.json())]);
   const recs = Object.fromEntries(await Promise.all(idx.map(async (p) => [p.id, (await (await fetch(`data/demo/${p.id}.json`)).json()).features])));
-  const F = eng.f, L = eng.m.feature_labels || {}, ml = eng.m.ml;
+  const F = eng.f, L = eng.pre.labels || {}, ml = eng.ml.p;
   const col = Object.fromEntries(F.column_order.map((c, i) => [c, i]));
   const lab = (c) => L[c] || c.replaceAll('_', ' ');
   let proj = idx[idx.length - 1].id, grp = 'ordinal';

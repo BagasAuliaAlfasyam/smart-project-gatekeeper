@@ -14,6 +14,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from app.core import config
+from app.genai import config as genai_config
 
 
 @dataclass
@@ -34,7 +35,7 @@ class KnowledgeBaseRetriever:
 
     def build(self) -> int:
         chunks: list[Chunk] = []
-        for path in sorted(config.KNOWLEDGE_BASE_DIR.glob("*.md")):
+        for path in sorted(genai_config.KNOWLEDGE_BASE_DIR.glob("*.md")):
             text = path.read_text(encoding="utf-8")
             title_match = re.search(r"^# (.+)$", text, flags=re.MULTILINE)
             doc_title = title_match.group(1).strip() if title_match else path.stem
@@ -50,7 +51,7 @@ class KnowledgeBaseRetriever:
             self.chunks, self._vectorizer, self._matrix = chunks, vectorizer, matrix
         return len(chunks)
 
-    def search(self, query: str, top_k: int = config.RAG_TOP_K) -> list[dict]:
+    def search(self, query: str, top_k: int = genai_config.RAG_TOP_K) -> list[dict]:
         if self._matrix is None:
             self.build()
         if self._matrix is None:   # knowledge base kosong

@@ -1,5 +1,5 @@
 // Adaptor "API" untuk situs statis: antarmuka sama dengan frontend/js/api.js, tetapi tanpa server.
-// ML, DL, dan ensemble dihitung di browser oleh engine.js. GenAI (ekstraksi dokumen dan memo)
+// Preprocessing, ML, DL, dan ensemble dihitung di browser oleh engine.js (modul per proses di js/model/). GenAI (ekstraksi dokumen dan memo)
 // memakai rekaman keluaran LLM lokal untuk 3 dokumen contoh (data/demo/<id>.json).
 import { loadEngine } from './engine.js';
 
@@ -8,7 +8,7 @@ export class ApiError extends Error {
 }
 
 let enginePromise = null;
-const engine = () => (enginePromise ??= loadEngine('data/model.json'));
+const engine = () => (enginePromise ??= loadEngine('data/model'));
 const getJson = async (url) => { const r = await fetch(url); if (!r.ok) throw new ApiError(`Gagal memuat ${url}`, r.status); return r.json(); };
 
 let recordings = null;   // [{ id, rec, files: [{ name, text }] }]

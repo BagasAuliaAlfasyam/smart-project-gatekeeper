@@ -6,6 +6,7 @@ import time
 from collections import deque
 
 from app.core import config
+from app.genai import config as genai_config
 
 _WINDOW_SECONDS = 3600
 _lock = threading.Lock()
@@ -14,7 +15,7 @@ _calls: deque[float] = deque()
 
 def try_acquire() -> bool:
     """Catat satu panggilan LLM jika kuota masih ada. False jika kuota per jam habis."""
-    limit = config.LLM_MAX_CALLS_PER_HOUR
+    limit = genai_config.LLM_MAX_CALLS_PER_HOUR
     if limit <= 0:   # 0 = tanpa batas
         return True
     now = time.monotonic()

@@ -1,7 +1,11 @@
-"""Konfigurasi terpusat untuk pipeline MLOps.
+"""Konfigurasi bersama: path, kontrak data, target, dan pembagian data.
 
-Semua path, skema data, hyperparameter, dan ambang batas (validation gate,
-drift) didefinisikan di sini agar training dan serving memakai sumber yang sama.
+Pengaturan yang khusus untuk satu proses ada di config proses itu sendiri:
+  app/ml/config.py         kandidat model ML dan cross-validation
+  app/dl/config.py         arsitektur dan training MLP
+  app/ensemble/config.py   bobot ensemble, pemetaan keputusan gate, penjelasan
+  app/genai/config.py      LLM, RAG, batas biaya
+  app/mlops/config.py      validation gate, monitoring drift, retraining
 
 Use case: Smart Project Gatekeeper & Loss Prevention System. Pada gerbang
 Initiate/Planning, model menilai risiko proyek (Low/Medium/High/Critical) dari
@@ -18,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[3]          # root repositori
 DATA_DIR = ROOT / "data"
 RAW_DATA = DATA_DIR / "raw" / "project_risk_raw_dataset.csv"
 INCOMING_DIR = DATA_DIR / "incoming"               # batch data berlabel baru (memicu retraining)
-KNOWLEDGE_BASE_DIR = ROOT / "knowledge_base"       # dokumen sumber RAG
 FRONTEND_DIR = ROOT / "frontend"
 
 ARTIFACTS_DIR = ROOT / "artifacts"                 # semua hasil generate (tidak di-commit)
@@ -32,20 +35,10 @@ ID_COL = "Project_ID"
 TARGET = "Risk_Level"
 
 # ---------------------------------------------------------------------------
-# Target & keputusan gate
+# Target (pemetaan kelas ke keputusan gate ada di app/ensemble/config.py)
 # ---------------------------------------------------------------------------
 CLASSES = ["Low", "Medium", "High", "Critical"]          # urut dari risiko terendah
 RISK_CLASSES = ["High", "Critical"]                      # skor risiko = P(High) + P(Critical)
-DECISION_MAP = {
-    "Low": "GO",
-    "Medium": "GO_BERSYARAT",
-    "High": "NO_GO",
-    "Critical": "NO_GO",
-}
-DECISION_LABELS = {"GO": "GO", "GO_BERSYARAT": "GO Bersyarat", "NO_GO": "NO-GO"}
-
-# Kurs untuk mengonversi nilai kontrak/BOQ dalam Rupiah ke USD (kolom budget memakai USD).
-USD_IDR_RATE = float(os.getenv("USD_IDR_RATE", "16000"))
 
 # ---------------------------------------------------------------------------
 # Skema data (kontrak data) — hanya fitur yang sudah diketahui pada saat gate.
@@ -140,33 +133,33 @@ FORM_GROUPS: list[tuple[str, list[str]]] = [
     ]),
 ]
 
-# Dokumen sumber tiap field (label Bispro, ditampilkan di UI). Dokumen yang wajib pada gate
-# "Review oleh Chief" (RFP) membuat fieldnya wajib; dokumen opsional/kondisional membuat fieldnya opsional.
+# Dokumen sumber tiap field (ditampilkan di UI). Dokumen yang wajib pada penilaian sebelum proposal
+# diajukan membuat fieldnya wajib; dokumen opsional/kondisional membuat fieldnya opsional.
 _SOURCE_FIELDS: dict[str, list[str]] = {
-    "BoQ V1.2": ["Project_Budget_USD", "Contract_Type"],
-    "TOR Klien": [
+    "Rincian biaya (BoQ)": ["Project_Budget_USD", "Contract_Type"],
+    "Kerangka acuan kerja (TOR) klien": [
         "Project_Type", "Funding_Source", "Methodology_Used", "Priority_Level",
         "Regulatory_Compliance_Level", "Data_Security_Requirements", "Project_Start_Month",
     ],
-    "BRD": [
+    "Dokumen kebutuhan bisnis (BRD)": [
         "Requirement_Stability", "Complexity_Score", "Integration_Complexity",
         "External_Dependencies_Count", "Cross_Functional_Dependencies", "Stakeholder_Count",
     ],
-    "Project Effort Estimation": ["Estimated_Timeline_Months", "Team_Size"],
-    "Struktur Organisasi Proyek & CV": [
+    "Estimasi effort proyek": ["Estimated_Timeline_Months", "Team_Size"],
+    "Struktur organisasi proyek dan CV tim": [
         "Team_Experience_Level", "Project_Manager_Experience", "Team_Colocation", "Geographical_Distribution",
         "Resource_Availability", "Resource_Contention_Level", "Vendor_Reliability_Score",
     ],
-    "Project Mgt Assessment Matriks": [
+    "Matriks penilaian proyek": [
         "Technology_Familiarity", "Org_Process_Maturity", "Documentation_Quality", "Past_Similar_Projects",
         "Previous_Delivery_Success_Rate", "Tech_Environment_Stability", "Change_Control_Maturity",
         "Risk_Management_Maturity",
     ],
-    "Laporan Visiting Customer / BA Rapat Penjelasan": [
+    "Laporan kunjungan klien / berita acara rapat penjelasan": [
         "Client_Experience_Level", "Stakeholder_Engagement_Level", "Key_Stakeholder_Availability",
         "Executive_Sponsorship",
     ],
-    "Analisa Balance Scorecard (opsional)": [
+    "Analisis balanced scorecard (opsional)": [
         "Market_Volatility", "Industry_Volatility", "Seasonal_Risk_Factor", "Organizational_Change_Frequency",
     ],
 }
@@ -188,52 +181,13 @@ REQUIRED_FEATURES: list[str] = [c for c in RAW_FEATURES if c not in OPTIONAL_FEA
 assert set(OPTIONAL_FEATURES) <= set(RAW_FEATURES) and len(REQUIRED_FEATURES) == 32
 
 # ---------------------------------------------------------------------------
-# Training
+# Pembagian data (dipakai bersama oleh ML dan DL)
 # ---------------------------------------------------------------------------
 HOLDOUT_MODULO = 5       # baris uji = hash(Project_ID) % 5 == 0 (~20%), deterministik antar-run
 VAL_SIZE = 0.20          # porsi dari sisa data (di luar holdout), untuk early stopping DL
-CV_FOLDS = 5
-DL_PARAMS = {
-    "hidden_layers": [64, 32],
-    "dropout": 0.2,
-    "lr": 1e-3,
-    "weight_decay": 1e-4,
-    "batch_size": 64,
-    "max_epochs": 300,
-    "patience": 25,
-}
 
 # ---------------------------------------------------------------------------
-# Model validation gate (syarat model boleh dipromosikan ke production)
+# Aplikasi
 # ---------------------------------------------------------------------------
-GATE_MIN_ROC_AUC = 0.80      # roc_auc_ovr (macro) ensemble
-GATE_MIN_F1 = 0.55           # f1_macro ensemble
-GATE_MAX_REGRESSION = 0.01   # roc_auc_ovr model baru boleh turun maks 0.01 dari production
-
-# ---------------------------------------------------------------------------
-# Monitoring
-# ---------------------------------------------------------------------------
-DRIFT_MIN_SAMPLES = 30          # minimal jumlah prediksi sebelum drift dihitung
-DRIFT_WINDOW = 200              # jumlah prediksi terakhir yang dibandingkan
-PSI_WARN = 0.10
-PSI_ALERT = 0.25
-DRIFT_ALERT_FEATURE_RATIO = 0.20   # alert jika >=20% fitur ber-PSI >= PSI_ALERT
-AUTO_RETRAIN_ON_DRIFT = os.getenv("AUTO_RETRAIN_ON_DRIFT", "false").lower() == "true"
-RETRAIN_INTERVAL_HOURS = float(os.getenv("RETRAIN_INTERVAL_HOURS", "0"))   # 0 = scheduler mati
-
-# ---------------------------------------------------------------------------
-# GenAI
-# ---------------------------------------------------------------------------
-# Provider LLM: "anthropic" (Claude API, default) atau "openai" (server kompatibel OpenAI,
-# mis. LLM lokal RustingStrata/llama.cpp/Ollama/vLLM di LLM_BASE_URL).
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "anthropic").lower()
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")
-LLM_MODEL = os.getenv("LLM_MODEL", "claude-opus-5-5")
-LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S", "300"))
-
 # Origin frontend lain yang boleh memanggil API (dipisah koma), mis. domain Vercel. Kosong = tanpa CORS.
 CORS_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
-RAG_TOP_K = 4
-# Pengaman biaya: batas panggilan LLM per jam (jendela bergulir, seluruh pengguna). 0 = tanpa batas.
-# Setelah terlampaui, memo memakai template dan mode dokumen ditolak dengan HTTP 429.
-LLM_MAX_CALLS_PER_HOUR = int(os.getenv("LLM_MAX_CALLS_PER_HOUR", "60"))

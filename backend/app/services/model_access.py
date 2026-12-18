@@ -1,7 +1,7 @@
 """Akses ke model production yang aman untuk dipakai use case."""
 from __future__ import annotations
 
-from app.ml.predictor import Predictor
+from app.ensemble.predictor import Predictor
 from app.mlops.serving import model_server
 from app.services.errors import ServiceUnavailable
 

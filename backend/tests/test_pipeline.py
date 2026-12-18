@@ -5,7 +5,9 @@ import time
 import pandas as pd
 
 from app.core import config
-from app.ml.training import holdout_mask
+from app.mlops import config as mlops_config
+from app.ensemble import config as ens_config
+from app.preprocessing.dataset import holdout_mask
 from app.mlops import metadata_store, pipeline, registry
 from app.mlops.serving import model_server
 
@@ -18,7 +20,7 @@ def test_pipeline_trains_registers_and_promotes(trained_env):
 
 def test_model_card_has_multiclass_metrics(trained_env):
     card = registry.get_card("v001")
-    assert card["classes"] == config.CLASSES and card["decision_map"] == config.DECISION_MAP
+    assert card["classes"] == config.CLASSES and card["decision_map"] == ens_config.DECISION_MAP
     assert set(card["test_metrics"]) >= {"baseline_majority", "ml", "dl", "ensemble"}
     for model in ("ml", "dl", "ensemble"):
         m = card["test_metrics"][model]
@@ -27,7 +29,7 @@ def test_model_card_has_multiclass_metrics(trained_env):
         assert set(m["per_class"]) == set(config.CLASSES)
         assert m["confusion_matrix"]["labels"] == config.CLASSES and len(m["confusion_matrix"]["matrix"]) == 4
     ens = card["test_metrics"]["ensemble"]
-    assert ens["roc_auc_ovr"] >= config.GATE_MIN_ROC_AUC and ens["f1_macro"] >= config.GATE_MIN_F1
+    assert ens["roc_auc_ovr"] >= mlops_config.GATE_MIN_ROC_AUC and ens["f1_macro"] >= mlops_config.GATE_MIN_F1
     assert card["test_metrics"]["baseline_majority"]["roc_auc_ovr"] == 0.5
     assert card["n_rows"] == 4000 and card["data_hash"] and card["dl_history"]
     assert card["ml_cv_scores"] and "thresholds" not in card
@@ -70,7 +72,7 @@ def test_new_batch_retraining_is_judged_against_champion_on_same_holdout(retrain
     assert run["trigger"] == "new_data" and run["status"] == "succeeded", run
     gate = run["gate"]
     assert gate["passed"] and gate["champion_version"] == "v001"
-    assert gate["challenger_roc_auc_ovr"] >= gate["champion_roc_auc_ovr"] - config.GATE_MAX_REGRESSION
+    assert gate["challenger_roc_auc_ovr"] >= gate["champion_roc_auc_ovr"] - mlops_config.GATE_MAX_REGRESSION
 
     versions = client.get("/api/models").json()
     assert versions["production"] == "v002" and model_server.version == "v002"

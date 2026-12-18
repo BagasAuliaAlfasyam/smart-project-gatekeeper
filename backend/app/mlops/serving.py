@@ -11,7 +11,7 @@ import threading
 import pandas as pd
 
 from app.core import config
-from app.ml.predictor import Predictor
+from app.ensemble.predictor import Predictor
 from app.mlops import metadata_store, registry
 
 

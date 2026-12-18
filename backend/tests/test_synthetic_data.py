@@ -2,7 +2,7 @@
 import numpy as np
 
 from app.core import config
-from app.ml.validation import validate_dataframe
+from app.preprocessing.validation import validate_dataframe
 from app.services import synthetic_data
 
 

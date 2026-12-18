@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from app.core import config
-from app.ml.features import FEATURE_LABELS, build_features, encode_target, feature_names, missing_indicator
+from app.preprocessing.features import FEATURE_LABELS, build_features, encode_target, feature_names, missing_indicator
 
 
 def _row(**overrides) -> pd.DataFrame:
@@ -51,7 +51,7 @@ def test_zero_denominator_becomes_nan_not_inf():
 
 
 def test_every_feature_has_an_indonesian_label():
-    from app.ml.features import ENGINEERED_FEATURES
+    from app.preprocessing.features import ENGINEERED_FEATURES
     assert set(FEATURE_LABELS) >= set(config.RAW_FEATURES) | set(ENGINEERED_FEATURES)
 
 

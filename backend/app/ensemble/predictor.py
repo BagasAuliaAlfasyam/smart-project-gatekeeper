@@ -1,4 +1,7 @@
-"""Predictor: inferensi ML + DL + ensemble beserta penjelasan lokal.
+"""Predictor ensemble: menggabungkan inferensi ML dan DL, memutuskan, dan menjelaskan.
+
+Inferensi tiap model ada di app.ml.predict dan app.dl.predict; penggabungan di
+app.ensemble.combine; pengaturan bobot, keputusan, dan penjelasan di app.ensemble.config.
 
 Kelas ini murni (tanpa I/O): menerima artefak model yang sudah dimuat. Pemuatan
 dari registry dan logging ditangani lapisan MLOps (app.mlops.serving).
@@ -9,16 +12,13 @@ import numpy as np
 import pandas as pd
 
 from app.core import config
-from app.ml.evaluation import risk_score
-from app.ml.features import FEATURE_LABELS, build_features
-
-_DRIVERS_TOP_K = 6
-DL_ALGORITHM = "MLP (PyTorch)"
-_ML_DISPLAY_NAMES = {
-    "logistic_regression": "Logistic Regression",
-    "random_forest": "Random Forest",
-    "hist_gradient_boosting": "Hist Gradient Boosting",
-}
+from app.dl import config as dl_config
+from app.dl import predict as dl_predict
+from app.ensemble import config as ens_config
+from app.ensemble.combine import combine
+from app.evaluation.metrics import risk_score
+from app.ml import predict as ml_predict
+from app.preprocessing.features import FEATURE_LABELS, build_features
 
 
 class Predictor:
@@ -34,9 +34,9 @@ class Predictor:
     def probabilities(self, raw: pd.DataFrame) -> dict[str, np.ndarray]:
         """Probabilitas per kelas (n x 4) dari model ML, DL, dan ensemble (rata-rata)."""
         X = build_features(raw)
-        p_ml = self.ml_model.predict_proba(X)
-        p_dl = self.dl_model.predict_proba(X.to_numpy())
-        return {"ml": p_ml, "dl": p_dl, "ensemble": (p_ml + p_dl) / 2}
+        p_ml = ml_predict.predict_proba(self.ml_model, X)
+        p_dl = dl_predict.predict_proba(self.dl_model, X)
+        return {"ml": p_ml, "dl": p_dl, "ensemble": combine(p_ml, p_dl)}
 
     def predict_single_model(self, record: dict, model: str) -> dict:
         """Prediksi satu model saja ("ml" atau "dl") untuk satu record, tanpa ensemble, penjelasan, atau logging."""
@@ -44,15 +44,14 @@ class Predictor:
         p = self.probabilities(raw)[model]
         return {
             "model_version": self.version,
-            "algorithm": self._ml_display_name() if model == "ml" else DL_ALGORITHM,
+            "algorithm": self._ml_display_name() if model == "ml" else dl_config.ALGORITHM,
             "proba": {c: round(float(v), 4) for c, v in zip(self.classes, p[0])},
             "label": self.classes[int(p[0].argmax())],
             "risk_score": round(float(risk_score(p)[0]), 4),
         }
 
     def _ml_display_name(self) -> str:
-        name = self.card["ml_algorithm"]
-        return _ML_DISPLAY_NAMES.get(name, name.replace("_", " ").title())
+        return ml_predict.display_name(self.card["ml_algorithm"])
 
     def predict(self, records: list[dict], explain: bool = True) -> list[dict]:
         raw = pd.DataFrame(records)[config.RAW_FEATURES]
@@ -76,7 +75,7 @@ class Predictor:
                 "confidence": round(float(proba["ensemble"][i].max()), 4),
                 "risk_score": {name: round(float(r[i]), 4) for name, r in risk.items()},
                 "decision": decision,
-                "decision_label": config.DECISION_LABELS[decision],
+                "decision_label": ens_config.DECISION_LABELS[decision],
                 "models_agree": labels["ml"] == labels["dl"],
                 "drivers": drivers[i],
             })
@@ -118,7 +117,7 @@ class Predictor:
                     "direction": "menaikkan risiko" if impact > 0 else "menurunkan risiko",
                 })
             drivers.sort(key=lambda d: abs(d["impact"]), reverse=True)
-            out.append(drivers[:_DRIVERS_TOP_K])
+            out.append(drivers[:ens_config.DRIVERS_TOP_K])
         return out
 
 

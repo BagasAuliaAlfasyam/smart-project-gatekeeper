@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, create_model, model_validator
 from pydantic_core import PydanticCustomError
 
 from app.core import config
-from app.ml.features import FEATURE_LABELS
+from app.preprocessing.features import FEATURE_LABELS
 
 Decision = Literal["GO", "GO_BERSYARAT", "NO_GO"]
 

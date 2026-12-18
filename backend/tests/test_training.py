@@ -3,8 +3,8 @@ import numpy as np
 import pandas as pd
 
 from app.core import config
-from app.ml.evaluation import baseline_majority, evaluate, risk_score
-from app.ml.training import holdout_mask
+from app.evaluation.metrics import baseline_majority, evaluate, risk_score
+from app.preprocessing.dataset import holdout_mask
 
 
 def test_holdout_is_deterministic_and_about_20_percent():

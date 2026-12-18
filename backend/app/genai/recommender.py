@@ -11,6 +11,7 @@ import json
 import re
 
 from app.core import config
+from app.ensemble import config as ens_config
 from app.genai.llm_client import LLMUnavailable, llm_client
 from app.genai.retriever import retriever
 
@@ -154,7 +155,7 @@ def _build_prompt(features: dict, prediction: dict, context: list[dict], assumed
     return (
         f"<data_proyek>\n{json.dumps(features, ensure_ascii=False, indent=2)}\n</data_proyek>\n\n"
         f"<hasil_model>\n{json.dumps(result, ensure_ascii=False, indent=2)}\n</hasil_model>\n\n"
-        f"<pemetaan_keputusan>\n{json.dumps(config.DECISION_MAP)}\n</pemetaan_keputusan>\n\n"
+        f"<pemetaan_keputusan>\n{json.dumps(ens_config.DECISION_MAP)}\n</pemetaan_keputusan>\n\n"
         "<faktor_pendorong>\n"
         "Impact = perubahan skor risiko (P(High)+P(Critical)) jika fitur diganti nilai tipikal "
         "(positif = menaikkan risiko).\n"

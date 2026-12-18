@@ -18,10 +18,14 @@ import traceback
 from typing import Callable
 
 from app.core import config
-from app.ml.evaluation import roc_auc_ovr
-from app.ml.predictor import Predictor
-from app.ml.training import data_fingerprint, load_training_data, train_all
-from app.ml.validation import validate_dataframe
+from app.mlops import config as mlops_config
+from app.ensemble import config as ens_config
+from app.dl import config as dl_config
+from app.evaluation.metrics import roc_auc_ovr
+from app.ensemble.predictor import Predictor
+from app.mlops.training import train_all
+from app.preprocessing.dataset import data_fingerprint, load_training_data
+from app.preprocessing.validation import validate_dataframe
 from app.mlops import metadata_store, registry
 from app.mlops.monitoring import build_reference
 
@@ -145,14 +149,14 @@ def _champion_roc_auc(version: str, test_raw, y_test) -> float:
 def _validation_gate(test_metrics: dict, champion: str | None, champion_auc: float | None) -> dict:
     ens, base = test_metrics["ensemble"], test_metrics["baseline_majority"]
     checks = {
-        f"roc_auc_ovr >= {config.GATE_MIN_ROC_AUC}": ens["roc_auc_ovr"] >= config.GATE_MIN_ROC_AUC,
-        f"f1_macro >= {config.GATE_MIN_F1}": ens["f1_macro"] >= config.GATE_MIN_F1,
+        f"roc_auc_ovr >= {mlops_config.GATE_MIN_ROC_AUC}": ens["roc_auc_ovr"] >= mlops_config.GATE_MIN_ROC_AUC,
+        f"f1_macro >= {mlops_config.GATE_MIN_F1}": ens["f1_macro"] >= mlops_config.GATE_MIN_F1,
         "lebih baik dari baseline": (ens["roc_auc_ovr"] > base["roc_auc_ovr"]
                                      and ens["f1_macro"] > base["f1_macro"]),
     }
     if champion_auc is not None:
-        checks[f"roc_auc_ovr >= champion - {config.GATE_MAX_REGRESSION}"] = (
-            ens["roc_auc_ovr"] >= champion_auc - config.GATE_MAX_REGRESSION)
+        checks[f"roc_auc_ovr >= champion - {mlops_config.GATE_MAX_REGRESSION}"] = (
+            ens["roc_auc_ovr"] >= champion_auc - mlops_config.GATE_MAX_REGRESSION)
     return {"passed": all(checks.values()), "checks": checks, "champion_version": champion,
             "champion_roc_auc_ovr": champion_auc, "challenger_roc_auc_ovr": ens["roc_auc_ovr"]}
 
@@ -167,10 +171,10 @@ def _model_card(run_id, trigger, data_hash, sources, df, result, gate) -> dict:
         "split_sizes": result["split_sizes"],
         "ml_algorithm": result["ml_name"],
         "ml_cv_scores": result["cv_scores"],
-        "dl_architecture": {"type": "MLP (PyTorch)", **config.DL_PARAMS, "best_epoch": result["dl_model"].best_epoch},
+        "dl_architecture": {"type": dl_config.ALGORITHM, **dl_config.PARAMS, "best_epoch": result["dl_model"].best_epoch},
         "dl_history": result["dl_history"],
         "classes": config.CLASSES,
-        "decision_map": config.DECISION_MAP,
+        "decision_map": ens_config.DECISION_MAP,
         "test_metrics": result["test_metrics"],
         "feature_names": result["feature_names"],
         "gate": gate,

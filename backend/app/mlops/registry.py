@@ -4,8 +4,8 @@ Struktur:
 registry/
   registry.json              -> indeks semua versi + pointer production
   models/v001/
-    ml_model.joblib          -> model ML (scikit-learn)
-    dl_model.pt              -> model DL (PyTorch MLP)
+    ml_model.joblib          -> model ML (scikit-learn), ditulis/dibaca oleh app.ml.predict
+    dl_model.pt              -> model DL (PyTorch MLP), ditulis/dibaca oleh app.dl.predict
     reference.json           -> statistik data training (untuk drift & explainability)
     model_card.json          -> metadata lengkap: metrik, parameter, hash data, gate
 
@@ -16,10 +16,10 @@ from __future__ import annotations
 import json
 import threading
 
-import joblib
-
 from app.core import config
-from app.ml.dl_model import DLClassifier
+from app.dl import predict as dl_predict
+from app.dl.model import DLClassifier
+from app.ml import predict as ml_predict
 from app.mlops.metadata_store import log_event, now_iso
 
 _lock = threading.Lock()
@@ -46,8 +46,8 @@ def next_version() -> str:
 def save_version(version: str, ml_model, dl_model: DLClassifier, reference: dict, card: dict, status: str) -> None:
     vdir = config.MODELS_DIR / version
     vdir.mkdir(parents=True, exist_ok=True)
-    joblib.dump(ml_model, vdir / "ml_model.joblib")
-    dl_model.save(vdir / "dl_model.pt")
+    ml_predict.save(ml_model, vdir)
+    dl_predict.save(dl_model, vdir)
     (vdir / "reference.json").write_text(json.dumps(reference, indent=2))
     card = {**card, "version": version, "created_at": now_iso()}
     (vdir / "model_card.json").write_text(json.dumps(card, indent=2, default=str))
@@ -78,8 +78,8 @@ def load_artifacts(version: str) -> dict:
     vdir = config.MODELS_DIR / version
     return {
         "version": version,
-        "ml_model": joblib.load(vdir / "ml_model.joblib"),
-        "dl_model": DLClassifier.load(vdir / "dl_model.pt"),
+        "ml_model": ml_predict.load(vdir),
+        "dl_model": dl_predict.load(vdir),
         "reference": json.loads((vdir / "reference.json").read_text()),
         "card": json.loads((vdir / "model_card.json").read_text()),
     }

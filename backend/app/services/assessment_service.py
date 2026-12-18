@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.core import config
+from app.genai import config as genai_config
 from app.genai.extractor import extract_features, typical_value
 from app.genai.llm_client import LLMUnavailable, llm_client
 from app.genai.recommender import recommend
@@ -56,7 +57,7 @@ def extract_document(report_text: str) -> dict:
     return {
         "features": features,
         "extraction": _extraction_block(features, extracted["assumed_fields"], extracted["project_name"]),
-        "model": config.LLM_MODEL,
+        "model": genai_config.LLM_MODEL,
     }
 
 
@@ -108,7 +109,7 @@ def predict(records: list[dict]) -> dict:
 
 def _extract(report_text: str, reference: dict) -> dict:
     if llm_client.enabled and not llm_budget.try_acquire():
-        raise RateLimited(_RATE_LIMIT_MESSAGE.format(limit=config.LLM_MAX_CALLS_PER_HOUR))
+        raise RateLimited(_RATE_LIMIT_MESSAGE.format(limit=genai_config.LLM_MAX_CALLS_PER_HOUR))
     try:
         return extract_features(report_text, reference)
     except LLMUnavailable as exc:

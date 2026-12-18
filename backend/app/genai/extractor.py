@@ -8,6 +8,7 @@ tetap null.
 from __future__ import annotations
 
 from app.core import config
+from app.genai import config as genai_config
 from app.genai.llm_client import llm_client
 
 SYSTEM_PROMPT = (
@@ -15,14 +16,14 @@ SYSTEM_PROMPT = (
     "(BOQ, Berita Acara, KAK/TOR, kontrak, proposal) berbahasa Indonesia, sebelum proyek diserahkan ke tim delivery. "
     "Petakan bukti di dokumen ke field yang tersedia. Isi field HANYA jika nilainya disebutkan atau dapat "
     "disimpulkan langsung dari teks; jika tidak ada buktinya, isi null — jangan menebak. "
-    f"Nilai uang dalam Rupiah harus dikonversi ke USD dengan kurs 1 USD = Rp {config.USD_IDR_RATE:.0f}. "
+    f"Nilai uang dalam Rupiah harus dikonversi ke USD dengan kurs 1 USD = Rp {genai_config.USD_IDR_RATE:.0f}. "
     "Durasi ditulis dalam bulan. Skor ditulis sesuai skala pada deskripsi field (0-1 atau 1-10)."
 )
 
 # Petunjuk per field (Bahasa Indonesia) agar LLM memetakan bukti dokumen dengan benar.
 FIELD_HINTS = {
     "Team_Size": "jumlah anggota tim delivery yang direncanakan (orang)",
-    "Project_Budget_USD": f"nilai proyek/anggaran dalam USD (konversi dari Rupiah dengan kurs {config.USD_IDR_RATE:.0f})",
+    "Project_Budget_USD": f"nilai proyek/anggaran dalam USD (konversi dari Rupiah dengan kurs {genai_config.USD_IDR_RATE:.0f})",
     "Estimated_Timeline_Months": "estimasi durasi proyek (bulan)",
     "Complexity_Score": "kompleksitas keseluruhan skala 1-10 (10 = sangat kompleks) berdasarkan lingkup dan teknologi",
     "Stakeholder_Count": "jumlah pihak/stakeholder yang terlibat atau menyetujui",

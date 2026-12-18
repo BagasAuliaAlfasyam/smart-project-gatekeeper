@@ -4,6 +4,8 @@ import io
 import pandas as pd
 
 from app.core import config
+from app.mlops import config as mlops_config
+from app.ensemble import config as ens_config
 
 
 def test_health(client):
@@ -46,8 +48,8 @@ def test_predict_shape(client, project):
         assert 0 <= p["risk_score"][model] <= 1
     assert p["label"] in config.CLASSES and p["label_ml"] in config.CLASSES and p["label_dl"] in config.CLASSES
     assert p["confidence"] == max(p["proba"]["ensemble"].values())
-    assert p["decision"] == config.DECISION_MAP[p["label"]]
-    assert p["decision_label"] == config.DECISION_LABELS[p["decision"]]
+    assert p["decision"] == ens_config.DECISION_MAP[p["label"]]
+    assert p["decision_label"] == ens_config.DECISION_LABELS[p["decision"]]
     assert isinstance(p["models_agree"], bool)
     assert p["drivers"] and p["drivers"][0].keys() >= {"feature", "label", "value", "typical_value", "impact", "direction"}
     assert len(p["drivers"]) <= 6
@@ -100,7 +102,7 @@ def test_meta_schema_required_and_source(client):
         assert m["required"] is (col not in config.OPTIONAL_FEATURES)
     assert body["optional_features"] == config.OPTIONAL_FEATURES and len(body["optional_features"]) == 8
     assert sum(m["required"] for m in metas.values()) == 32
-    assert metas["Project_Budget_USD"]["source"] == "BoQ V1.2"
+    assert metas["Project_Budget_USD"]["source"] == "Rincian biaya (BoQ)"
 
 
 def _required_only(project: dict) -> dict:
@@ -130,7 +132,7 @@ def test_assess_form_full_has_no_assumed(client, project):
 
 
 def test_assess_form_missing_required_returns_422_with_labels(client, project):
-    from app.ml.features import FEATURE_LABELS
+    from app.preprocessing.features import FEATURE_LABELS
     feats = _required_only(project)
     del feats["Team_Size"]
     feats["Contract_Type"] = None                          # null pada field wajib dianggap kosong
@@ -164,7 +166,7 @@ def test_models_list_and_card(client):
     body = client.get("/api/models").json()
     assert body["production"] == "v001"
     assert body["versions"][0]["version"] == "v001" and body["versions"][0]["status"] == "production"
-    assert body["versions"][0]["test_roc_auc_ovr"] >= config.GATE_MIN_ROC_AUC
+    assert body["versions"][0]["test_roc_auc_ovr"] >= mlops_config.GATE_MIN_ROC_AUC
     assert body["history"][0]["to"] == "v001"
     card = client.get("/api/models/v001").json()
     assert card["gate"]["passed"] and "ml" in card["test_metrics"] and card["classes"] == config.CLASSES

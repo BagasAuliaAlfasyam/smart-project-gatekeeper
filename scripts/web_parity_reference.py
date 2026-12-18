@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.core import config  # noqa: E402
-from app.ml.predictor import Predictor  # noqa: E402
+from app.ensemble.predictor import Predictor  # noqa: E402
 from app.mlops import registry  # noqa: E402
 from app.services.assessment_service import _fill_optional  # noqa: E402
 

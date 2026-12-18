@@ -9,6 +9,8 @@ import numpy as np
 import pandas as pd
 
 from app.core import config
+from app.mlops import config as mlops_config
+from app.ensemble import config as ens_config
 from app.mlops import metadata_store as metadata
 
 
@@ -64,16 +66,16 @@ def _categorical_psi(ref: dict, values: pd.Series) -> float:
 
 
 def level(v: float) -> str:
-    return "alert" if v >= config.PSI_ALERT else "warning" if v >= config.PSI_WARN else "ok"
+    return "alert" if v >= mlops_config.PSI_ALERT else "warning" if v >= mlops_config.PSI_WARN else "ok"
 
 
 def drift_report(reference: dict, model_version: str | None = None) -> dict:
-    preds = metadata.recent_predictions(config.DRIFT_WINDOW)
+    preds = metadata.recent_predictions(mlops_config.DRIFT_WINDOW)
     if model_version:
         preds = [p for p in preds if p["model_version"] == model_version]
     n = len(preds)
-    if n < config.DRIFT_MIN_SAMPLES:
-        return {"status": "insufficient_data", "n_samples": n, "min_samples": config.DRIFT_MIN_SAMPLES, "features": []}
+    if n < mlops_config.DRIFT_MIN_SAMPLES:
+        return {"status": "insufficient_data", "n_samples": n, "min_samples": mlops_config.DRIFT_MIN_SAMPLES, "features": []}
 
     cur = pd.DataFrame([p["features"] for p in preds])
     features = []
@@ -92,7 +94,7 @@ def drift_report(reference: dict, model_version: str | None = None) -> dict:
 
     n_alert = sum(f["level"] == "alert" for f in features)
     ratio = n_alert / len(features)
-    status = "drift_detected" if ratio >= config.DRIFT_ALERT_FEATURE_RATIO else (
+    status = "drift_detected" if ratio >= mlops_config.DRIFT_ALERT_FEATURE_RATIO else (
         "warning" if any(f["level"] != "ok" for f in features) else "ok")
 
     risk = np.array([p["prob_ensemble"] for p in preds])
@@ -102,11 +104,11 @@ def drift_report(reference: dict, model_version: str | None = None) -> dict:
         "n_samples": n,
         "n_alert_features": n_alert,
         "alert_ratio": round(ratio, 3),
-        "thresholds": {"psi_warn": config.PSI_WARN, "psi_alert": config.PSI_ALERT,
-                       "alert_feature_ratio": config.DRIFT_ALERT_FEATURE_RATIO},
+        "thresholds": {"psi_warn": mlops_config.PSI_WARN, "psi_alert": mlops_config.PSI_ALERT,
+                       "alert_feature_ratio": mlops_config.DRIFT_ALERT_FEATURE_RATIO},
         "prediction_drift": {
             "current_mean_risk_score": round(float(risk.mean()), 3),
-            "current_decision_rates": {d: round(float(decisions.get(d, 0.0)), 3) for d in config.DECISION_LABELS},
+            "current_decision_rates": {d: round(float(decisions.get(d, 0.0)), 3) for d in ens_config.DECISION_LABELS},
         },
         "features": features,
     }

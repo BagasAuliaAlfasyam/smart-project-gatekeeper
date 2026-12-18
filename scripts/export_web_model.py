@@ -1,8 +1,11 @@
-"""Ekspor model production (ML + DL + ensemble) ke JSON agar inferensi bisa jalan di browser.
+"""Ekspor model production ke JSON agar inferensi bisa jalan di browser, satu file per proses.
 
 Menghasilkan:
-  web/data/model.json   semua parameter inferensi (fitur, preprocessing, LR, MLP, referensi tipikal)
-  web/data/schema.json  keluaran persis GET /api/meta/schema
+  web/data/model/preprocessing.json  kontrak fitur, label, nilai tipikal (dibaca web/js/model/preprocessing.js)
+  web/data/model/ml.json             Logistic Regression: imputer, scaler, koefisien (web/js/model/ml.js)
+  web/data/model/dl.json             MLP: normalisasi input dan bobot tiap layer (web/js/model/dl.js)
+  web/data/model/ensemble.json       bobot ensemble, keputusan gate, penjelasan (web/js/model/ensemble.js)
+  web/data/schema.json               keluaran persis GET /api/meta/schema
 
 Pemakaian (dari root repo):
   cd backend && PYTHONPATH=. ../.venv/bin/python ../scripts/export_web_model.py
@@ -19,13 +22,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.core import config  # noqa: E402
-from app.ml import predictor as predictor_mod  # noqa: E402
-from app.ml.features import ENGINEERED_FEATURES, FEATURE_LABELS, feature_names  # noqa: E402
+from app.ensemble import config as ens_config  # noqa: E402
+from app.dl import config as dl_config  # noqa: E402
+from app.ensemble.predictor import Predictor  # noqa: E402
+from app.preprocessing.features import ENGINEERED_FEATURES, FEATURE_LABELS, feature_names  # noqa: E402
 from app.mlops import registry  # noqa: E402
 from app.mlops.serving import model_server  # noqa: E402
 from app.services import system_service  # noqa: E402
 
 OUT_DIR = ROOT / "web" / "data"
+MODEL_DIR = OUT_DIR / "model"
 
 
 def f64(a):
@@ -73,36 +79,40 @@ def main() -> None:
     typical = {c: ref["numeric"][c]["median"] for c in config.NUMERIC_FEATURES}
     typical |= {c: ref["categorical"][c]["mode"] for c in [*config.ORDINAL_FEATURES, *config.NOMINAL_FEATURES]}
 
-    pred = predictor_mod.Predictor(art)
-    model = {
-        "model_version": version,
-        "ml_algorithm": card["ml_algorithm"],
-        "ml_display_name": pred._ml_display_name(),
-        "dl_algorithm": predictor_mod.DL_ALGORITHM,
-        "classes": card["classes"],
-        "decision_map": card["decision_map"],
-        "decision_labels": config.DECISION_LABELS,
-        "risk_classes": config.RISK_CLASSES,          # skor risiko = jumlah P(kelas-kelas ini)
-        "missing_label": config.MISSING_LABEL,
-        "feature_labels": FEATURE_LABELS,
-        "features": {
-            "raw_features": config.RAW_FEATURES,
-            "numeric": list(config.NUMERIC_FEATURES),
-            "ordinal": config.ORDINAL_FEATURES,       # level -> kode 0..n-1; tak dikenal/kosong -> NaN
-            "nominal": config.NOMINAL_FEATURES,       # one-hot; nama kolom "<col>__<level>"
-            "nullable_ordinals": config.NULLABLE_ORDINALS,   # tambah kolom "<col>_Missing" (1 jika NaN)
-            "fillable_optional": config.FILLABLE_OPTIONAL,
-            "engineered": [
-                {"name": "Budget_per_Month", "op": "div", "a": "Project_Budget_USD", "b": "Estimated_Timeline_Months"},
-                {"name": "Budget_per_Member", "op": "div", "a": "Project_Budget_USD", "b": "Team_Size"},
-                {"name": "Total_Dependencies", "op": "add", "a": "External_Dependencies_Count",
-                 "b": "Cross_Functional_Dependencies"},
-            ],
-            "engineered_note": "div: a/b, hasil inf/-inf dijadikan NaN; semua NaN diimputasi oleh imputer ML / fill DL.",
-            "column_order": names,                    # 61 kolom, urutan masuk ke ML dan DL
+    pred = Predictor(art)
+    engineered = [
+        {"name": "Budget_per_Month", "op": "div", "a": "Project_Budget_USD", "b": "Estimated_Timeline_Months"},
+        {"name": "Budget_per_Member", "op": "div", "a": "Project_Budget_USD", "b": "Team_Size"},
+        {"name": "Total_Dependencies", "op": "add", "a": "External_Dependencies_Count",
+         "b": "Cross_Functional_Dependencies"},
+    ]
+    assert [e["name"] for e in engineered] == ENGINEERED_FEATURES
+
+    files = {
+        # ---- Preprocessing: dipakai bersama oleh ML dan DL ----
+        "preprocessing.json": {
+            "model_version": version,
+            "features": {
+                "raw_features": config.RAW_FEATURES,
+                "numeric": list(config.NUMERIC_FEATURES),
+                "ordinal": config.ORDINAL_FEATURES,       # level -> kode 0..n-1; tak dikenal/kosong -> NaN
+                "nominal": config.NOMINAL_FEATURES,       # one-hot; nama kolom "<col>__<level>"
+                "nullable_ordinals": config.NULLABLE_ORDINALS,   # tambah kolom "<col>_Missing" (1 jika NaN)
+                "fillable_optional": config.FILLABLE_OPTIONAL,
+                "engineered": engineered,
+                "engineered_note": "div: a/b, hasil inf/-inf dijadikan NaN; semua NaN diimputasi oleh imputer ML / fill DL.",
+                "column_order": names,                    # 61 kolom, urutan masuk ke ML dan DL
+            },
+            "feature_labels": FEATURE_LABELS,
+            "missing_label": config.MISSING_LABEL,
+            "typical": typical,                           # median numerik / modus kategorikal (presisi penuh)
+            "reference": {"n_rows": ref.get("n_rows")},
         },
-        "ml": {
-            "algorithm": "logistic_regression",
+        # ---- ML: Logistic Regression (scikit-learn) ----
+        "ml.json": {
+            "model_version": version,
+            "algorithm": card["ml_algorithm"],
+            "display_name": pred._ml_display_name(),
             "pipeline": ["median_imputer", "standard_scaler", "logistic_regression"],
             "imputer_median": f64(imputer.statistics_),
             "scaler_mean": f64(scaler.mean_),
@@ -112,8 +122,10 @@ def main() -> None:
             "proba": "softmax(X_scaled @ coef.T + intercept)  (multinomial, bukan OvR)",
             "precision": "float64",
         },
-        "dl": {
-            "algorithm": predictor_mod.DL_ALGORITHM,
+        # ---- DL: MLP (PyTorch) ----
+        "dl.json": {
+            "model_version": version,
+            "algorithm": dl_config.ALGORITHM,
             "input_prep": "NaN -> fill; (x - mean) / std; lalu float32",
             "fill": f64(dl.fill_),
             "mean": f64(dl.mean_),
@@ -122,34 +134,37 @@ def main() -> None:
             "output": "softmax(logits)",
             "precision": "float32",
         },
-        "explain": {
-            "method": "occlusion: ganti satu fitur mentah dengan nilai tipikal, ukur penurunan skor risiko ensemble",
-            "top_k": predictor_mod._DRIVERS_TOP_K,
-            "perturbed_features": config.RAW_FEATURES,
-            "typical": typical,                       # median numerik / modus kategorikal (presisi penuh)
-            "increase_label": "menaikkan risiko",
-            "decrease_label": "menurunkan risiko",
+        # ---- Ensemble: gabungan ML + DL, keputusan gate, penjelasan ----
+        "ensemble.json": {
+            "model_version": version,
+            "weights": ens_config.WEIGHTS,
+            "classes": card["classes"],
+            "risk_classes": config.RISK_CLASSES,          # skor risiko = jumlah P(kelas-kelas ini)
+            "decision_map": card["decision_map"],
+            "decision_labels": ens_config.DECISION_LABELS,
+            "explain": {
+                "method": "occlusion: ganti satu fitur mentah dengan nilai tipikal, ukur penurunan skor risiko ensemble",
+                "top_k": ens_config.DRIVERS_TOP_K,
+                "perturbed_features": config.RAW_FEATURES,
+                "increase_label": "menaikkan risiko",
+                "decrease_label": "menurunkan risiko",
+            },
+            "card_metrics": {"test_metrics": card.get("test_metrics"), "n_rows": card.get("n_rows"),
+                             "split_sizes": card.get("split_sizes")},
         },
-        "reference": {
-            "numeric_median": {c: ref["numeric"][c]["median"] for c in config.NUMERIC_FEATURES},
-            "categorical_mode": {c: ref["categorical"][c]["mode"]
-                                 for c in [*config.ORDINAL_FEATURES, *config.NOMINAL_FEATURES]},
-            "n_rows": ref.get("n_rows"),
-        },
-        "card_metrics": {"test_metrics": card.get("test_metrics"), "n_rows": card.get("n_rows"),
-                         "split_sizes": card.get("split_sizes")},
     }
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    (OUT_DIR / "model.json").write_text(json.dumps(model, ensure_ascii=False, separators=(",", ":")))
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    for name, body in files.items():
+        (MODEL_DIR / name).write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")))
 
     model_server.reload()
     assert model_server.version == version
     schema = system_service.form_schema()
     (OUT_DIR / "schema.json").write_text(json.dumps(schema, ensure_ascii=False, indent=1))
 
-    for n in ("model.json", "schema.json"):
-        print(f"{n}: {(OUT_DIR / n).stat().st_size / 1024:.1f} KiB")
+    for path in [*(MODEL_DIR / n for n in files), OUT_DIR / "schema.json"]:
+        print(f"{path.relative_to(OUT_DIR)}: {path.stat().st_size / 1024:.1f} KiB")
 
 
 if __name__ == "__main__":

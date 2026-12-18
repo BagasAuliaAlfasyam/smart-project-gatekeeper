@@ -55,21 +55,28 @@ Model v001 lolos validation gate (ROC-AUC >= 0,80 dan F1 macro >= 0,55). Angka i
 ```
 backend/
   app/
-    api/        endpoint FastAPI (/api/...)
-    services/   use case: asesmen, MLOps, monitoring, batas panggilan LLM
-    ml/         fitur, training ML, model DL (PyTorch), evaluasi, validasi data
-    genai/      klien LLM (Claude / kompatibel OpenAI), ekstraktor dokumen, retriever RAG, pembuat memo gate
-    mlops/      pipeline, registry, metadata store, serving, monitoring drift, trigger
-    core/       konfigurasi terpusat (path, skema data, ambang batas, env var)
-  scripts/      run_pipeline.py (training dari command line)
-  tests/        pytest
+    api/            endpoint FastAPI (/api/...)
+    services/       use case: asesmen, MLOps, monitoring, batas panggilan LLM
+    core/           config bersama: path, kontrak data, target, pembagian data
+    preprocessing/  fitur turunan, validasi data, pemuatan dan split data
+    ml/             ML (scikit-learn): config, kandidat model, training dengan CV, inferensi
+    dl/             DL (PyTorch MLP): config, model, training dengan early stopping, inferensi
+    ensemble/       gabungan ML + DL: config (bobot, keputusan gate), predictor, penjelasan
+    evaluation/     metrik evaluasi dan skor risiko
+    genai/          GenAI: config LLM, klien LLM, ekstraktor dokumen, retriever RAG, pembuat memo
+    mlops/          MLOps: config gate dan drift, orkestrasi training, pipeline, registry, serving
+  scripts/          run_pipeline.py (training dari command line)
+  tests/            pytest
 frontend/       UI statis (HTML/CSS/JS), disajikan FastAPI di /
+web/            situs statis Vercel; model per proses di web/data/model/ dan web/js/model/
 knowledge_base/ dokumen sumber RAG
 data/raw/       dataset mentah
 data/incoming/  batch data berlabel baru (memicu retraining)
 artifacts/      model registry + metadata (hasil generate, tidak di-commit)
 docs/api.md     referensi API
 ```
+
+Setiap proses (ML, DL, ensemble, GenAI, MLOps) punya `config.py` sendiri di foldernya; `core/config.py` hanya berisi pengaturan yang dipakai bersama. Urutan prosesnya disambung oleh `mlops/training.py` (training) dan `ensemble/predictor.py` (inferensi).
 
 Referensi API lengkap: [docs/api.md](docs/api.md). Konteks produk: [PRODUCT.md](PRODUCT.md).
 
@@ -139,7 +146,7 @@ Model dilatih dari dataset Kaggle **"Project management Risk Raw"** (4.000 proye
 Folder `web/` adalah situs statis tanpa backend untuk live demo publik, terpasang di https://smart-project-gatekeeper-web.vercel.app:
 
 - **Alur Modelling**: EDA, preprocessing, modeling, dan evaluasi model v001, dengan angka dari `web/data/modelling.json`.
-- **Inferensi**: model ML (Logistic Regression) dan DL (MLP) dijalankan langsung di browser oleh `web/js/engine.js`. Parameter model diekspor ke `web/data/model.json`. Hasilnya identik dengan backend Python (uji: `scripts/check_web_parity.mjs`, 320 baris, selisih 0).
+- **Inferensi**: preprocessing, ML (Logistic Regression), DL (MLP), dan ensemble dijalankan langsung di browser. Setiap proses punya modul sendiri di `web/js/model/` dan parameter sendiri di `web/data/model/` (`preprocessing.json`, `ml.json`, `dl.json`, `ensemble.json`); `web/js/engine.js` hanya menyambungkan urutannya. Hasilnya identik dengan backend Python (uji: `scripts/check_web_parity.mjs`, 320 baris, selisih 0).
 - **GenAI**: ekstraksi dokumen dan memo untuk 3 dokumen contoh adalah rekaman keluaran LLM lokal (`web/data/demo/*.json`). Input form tidak mendapat memo di situs statis karena memo butuh LLM yang berjalan di server.
 
 Deploy: import repo ke Vercel, Root Directory `web`, Framework Preset `Other`, tanpa build command. Backend dan LLM tidak diekspos ke internet.

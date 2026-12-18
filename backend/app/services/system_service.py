@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from app.core import config
+from app.ensemble import config as ens_config
 from app.genai.llm_client import llm_client
-from app.ml.features import FEATURE_LABELS
+from app.preprocessing.features import FEATURE_LABELS
 from app.mlops import pipeline
 from app.mlops.serving import model_server
 
@@ -47,6 +48,6 @@ def form_schema() -> dict:
         "groups": [{"title": title, "fields": fields} for title, fields in config.FORM_GROUPS],
         "optional_features": config.OPTIONAL_FEATURES,
         "classes": config.CLASSES,
-        "decision_map": config.DECISION_MAP,
-        "decision_labels": config.DECISION_LABELS,
+        "decision_map": ens_config.DECISION_MAP,
+        "decision_labels": ens_config.DECISION_LABELS,
     }

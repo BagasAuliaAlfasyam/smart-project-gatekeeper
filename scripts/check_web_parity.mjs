@@ -1,12 +1,12 @@
-// Uji kesetaraan web/js/engine.js terhadap keluaran backend Python (scripts/web_parity_reference.py).
+// Uji kesetaraan mesin inferensi browser (web/js/engine.js + web/js/model/*) terhadap keluaran backend Python (scripts/web_parity_reference.py).
 // Pemakaian: node scripts/check_web_parity.mjs <acuan.json>
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { loadEngine } from '../web/js/engine.js';
+import { loadEngine, PARTS } from '../web/js/engine.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const engine = await loadEngine(JSON.parse(fs.readFileSync(path.join(root, 'web/data/model.json'), 'utf8')));
+const engine = await loadEngine(Object.fromEntries(PARTS.map((k) => [k, JSON.parse(fs.readFileSync(path.join(root, `web/data/model/${k}.json`), 'utf8'))])));
 const ref = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 
 let n = 0, maxDiff = 0, numMismatch = 0, labelMismatch = 0, driverMismatch = 0;

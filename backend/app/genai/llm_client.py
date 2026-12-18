@@ -17,6 +17,7 @@ import anthropic
 import httpx
 
 from app.core import config
+from app.genai import config as genai_config
 
 
 class LLMUnavailable(RuntimeError):
@@ -24,8 +25,8 @@ class LLMUnavailable(RuntimeError):
 
 
 class LLMClient:
-    def __init__(self, model: str = config.LLM_MODEL, provider: str = config.LLM_PROVIDER,
-                 base_url: str = config.LLM_BASE_URL):
+    def __init__(self, model: str = genai_config.LLM_MODEL, provider: str = genai_config.LLM_PROVIDER,
+                 base_url: str = genai_config.LLM_BASE_URL):
         self.model = model
         self.provider = provider
         self.base_url = base_url.rstrip("/")
@@ -104,7 +105,7 @@ class LLMClient:
         }
         try:
             r = httpx.post(f"{self.base_url}/chat/completions", json=body, headers=headers,
-                           timeout=config.LLM_TIMEOUT_S)
+                           timeout=genai_config.LLM_TIMEOUT_S)
         except httpx.HTTPError as exc:
             raise LLMUnavailable(f"Tidak dapat terhubung ke server LLM ({self.base_url})") from exc
         if r.status_code != 200:

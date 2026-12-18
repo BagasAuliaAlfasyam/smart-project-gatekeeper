@@ -8,8 +8,9 @@ from datetime import datetime
 import pandas as pd
 
 from app.core import config
-from app.ml.training import known_project_ids
-from app.ml.validation import validate_dataframe
+from app.mlops import config as mlops_config
+from app.preprocessing.dataset import known_project_ids
+from app.preprocessing.validation import validate_dataframe
 from app.mlops import metadata_store, monitoring, pipeline
 from app.mlops.serving import model_server
 
@@ -40,14 +41,14 @@ def check_drift() -> dict:
     if report["status"] == "drift_detected":
         metadata_store.log_event("drift_alert", {"model_version": model_server.version,
                                                  "alert_ratio": report["alert_ratio"]})
-        if config.AUTO_RETRAIN_ON_DRIFT:
+        if mlops_config.AUTO_RETRAIN_ON_DRIFT:
             report["retrain"] = pipeline.run_in_background(trigger="drift")
     return report
 
 
 async def scheduled_retraining() -> None:
     """Retraining terjadwal (aktif bila RETRAIN_INTERVAL_HOURS > 0)."""
-    interval = config.RETRAIN_INTERVAL_HOURS * 3600
+    interval = mlops_config.RETRAIN_INTERVAL_HOURS * 3600
     while True:
         await asyncio.sleep(interval)
         await asyncio.to_thread(pipeline.run_pipeline, "schedule")

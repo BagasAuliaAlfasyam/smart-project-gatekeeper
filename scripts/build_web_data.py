@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.core import config  # noqa: E402
-from app.ml.features import FEATURE_LABELS  # noqa: E402
+from app.mlops import config as mlops_config  # noqa: E402
+from app.preprocessing.features import FEATURE_LABELS  # noqa: E402
 from app.mlops import registry  # noqa: E402
 
 
@@ -80,8 +81,8 @@ def main() -> None:
             "per_class_by_model": {k: card["test_metrics"][k]["per_class"] for k in ("ml", "dl", "ensemble")
                                    if "per_class" in card["test_metrics"][k]},
             "gate": {"checks": card["gate"]["checks"], "passed": card["gate"]["passed"],
-                     "thresholds": {"min_roc_auc": config.GATE_MIN_ROC_AUC, "min_f1": config.GATE_MIN_F1,
-                                    "max_regression": config.GATE_MAX_REGRESSION}},
+                     "thresholds": {"min_roc_auc": mlops_config.GATE_MIN_ROC_AUC, "min_f1": mlops_config.GATE_MIN_F1,
+                                    "max_regression": mlops_config.GATE_MAX_REGRESSION}},
         },
         "model_version": card["version"], "created_at": card["created_at"],
     }

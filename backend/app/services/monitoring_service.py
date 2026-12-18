@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from app.core import config
+from app.ensemble import config as ens_config
 from app.mlops import metadata_store, triggers
 from app.mlops.serving import model_server
 from app.services import synthetic_data
@@ -35,6 +36,6 @@ def simulate(n: int, scenario: str) -> dict:
     return {
         "logged": len(results),
         "scenario": scenario,
-        "decision_rates": {d: round(decisions.count(d) / len(decisions), 3) for d in config.DECISION_LABELS},
+        "decision_rates": {d: round(decisions.count(d) / len(decisions), 3) for d in ens_config.DECISION_LABELS},
         "mean_risk_score": round(float(np.mean([r["risk_score"]["ensemble"] for r in results])), 3),
     }
