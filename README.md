@@ -14,7 +14,7 @@ pinned: false
 
 Sistem penilai risiko proyek sebelum proyek dilepas ke delivery. Sistem ini memadukan **ML + DL + GenAI + MLOps Level 1** dalam satu aplikasi, bukan tiga proyek terpisah.
 
-Gate berada di **"Review oleh Chief"** pada tahap **RFP** (Bispro SDLC v3.1, 1.2.2), setelah BoQ V1.2, Proposal Teknis, Struktur Organisasi, dan Timeline selesai, dan sebelum proposal dikirim ke klien. Ini titik terakhir sebelum perusahaan terikat komitmen. Sistem mendukung titik keputusan yang sudah ada dan tidak menambah langkah baru di Bispro.
+Penilaian dilakukan pada tahap **persetujuan pimpinan**, setelah rincian biaya (BoQ), proposal teknis, struktur organisasi, dan jadwal selesai disusun, dan sebelum proposal diajukan kepada klien. Ini titik terakhir sebelum perusahaan terikat komitmen. Sistem mendukung titik keputusan yang sudah ada dan tidak menambah langkah baru dalam proses bisnis.
 
 Hasil asesmen:
 

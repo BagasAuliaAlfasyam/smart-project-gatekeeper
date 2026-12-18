@@ -160,7 +160,8 @@ export function mountGate(root) {
   function typicalValues() {
     const v = {};
     for (const [k, d] of Object.entries(S.schema.numeric)) v[k] = d.typical >= 1000 ? Math.round(d.typical) : d.typical;
-    for (const [k, d] of Object.entries(S.schema.ordinal)) v[k] = d.nullable ? null : d.typical;
+    // Isian opsional yang boleh kosong juga diisi nilai paling umum: proyek rata-rata, bukan proyek yang datanya kosong.
+    for (const [k, d] of Object.entries(S.schema.ordinal)) v[k] = d.typical;
     for (const [k, d] of Object.entries(S.schema.nominal)) v[k] = d.typical;
     return v;
   }
