@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "frontend/css/app.css"
+        ],
+        "createdAt": "2026-12-18T13:53:40.576Z",
+        "reason": "Claude triage: L131 is a 7x7px ::before disclosure chevron made from two rotated borders on details.grp summary, not a colored side accent on a card"
+      }
+    ]
+  }
+}
