@@ -564,6 +564,7 @@ details.grp .gt { font-size: 1.0625rem; font-weight: 650; }
 .rp-out { margin-top: 6px; font-weight: 650; font-size: .9375rem; color: var(--text); }
 .rp-out:empty { display: none; }
 .field .kurs { margin-top: 2px; font-size: .8125rem; color: #5b554f; }
+.field .kurs a { color: inherit; font-weight: 600; text-underline-offset: 2px; }
 @media (max-width: 480px) { .numrow:has(.money) { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
 
 /* ---------- MLOps (data baru, retraining, registry, monitoring) ---------- */
