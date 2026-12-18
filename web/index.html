@@ -10,19 +10,41 @@
   <link rel="stylesheet" href="css/web.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-in">
-      <img class="logo" src="assets/brand/neuronworks-logo.webp" alt="Neuronworks" width="120" height="27">
-      <div class="appname"><b>Smart Project Gatekeeper</b>Loss Prevention System</div>
-      <nav class="nav" aria-label="Menu utama">
-        <a href="#/alur" data-route="alur">Alur Modelling</a>
-        <a href="#/inferensi" data-route="inferensi">Inferensi</a>
+  <a class="skip" href="#view">Lewati ke konten</a>
+  <div class="shell">
+    <aside class="side" id="side" aria-label="Navigasi">
+      <div class="side-brand">
+        <img class="logo" src="assets/brand/neuronworks-logo.webp" alt="Neuronworks" width="120" height="27">
+        <div class="side-app"><b>Smart Project Gatekeeper</b><span>Loss Prevention System</span></div>
+      </div>
+      <nav class="side-nav" id="side-nav">
+        <div class="side-group" id="grp-alur">Alur modelling</div>
+        <ol class="side-steps" aria-labelledby="grp-alur">
+          <li><a href="#/eda" data-route="eda"><span class="no">1</span><span class="t"><b>EDA</b><small>Memahami data</small></span></a></li>
+          <li><a href="#/preprocessing" data-route="preprocessing"><span class="no">2</span><span class="t"><b>Preprocessing</b><small>40 atribut jadi 61 fitur</small></span></a></li>
+          <li><a href="#/modeling" data-route="modeling"><span class="no">3</span><span class="t"><b>Modeling</b><small>ML, DL, lalu ensemble</small></span></a></li>
+          <li><a href="#/evaluasi" data-route="evaluasi"><span class="no">4</span><span class="t"><b>Evaluasi</b><small>Uji pada 835 proyek</small></span></a></li>
+        </ol>
+        <div class="side-group" id="grp-inf">Inferensi</div>
+        <ol class="side-steps" aria-labelledby="grp-inf">
+          <li><a href="#/inferensi" data-route="inferensi"><span class="no">5</span><span class="t"><b>Penilaian proyek</b><small>Coba model v001</small></span></a></li>
+        </ol>
       </nav>
-      <div class="health"><span><i class="dot ok"></i>Model v001 · di browser</span></div>
+      <div class="side-foot">
+        <div class="side-model"><i class="dot ok"></i>Model v001 · berjalan di browser</div>
+        <p>Data latih: simulasi Kaggle, bukan data proyek Neuronworks. GenAI di situs ini adalah rekaman LLM lokal.</p>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+    <div class="main">
+      <header class="mbar">
+        <button class="btn sm menu-btn" id="menu-btn" type="button" aria-controls="side" aria-expanded="false"><span class="sr">Buka navigasi</span></button>
+        <div class="crumbs" id="crumbs"></div>
+        <div class="progress-steps" id="progress" aria-hidden="true"></div>
+      </header>
+      <main id="view" tabindex="-1"></main>
     </div>
-  </header>
-  <div class="notice">Data latih adalah data simulasi dari Kaggle, bukan data proyek Neuronworks. ML dan DL berjalan di browser Anda; GenAI di situs ini adalah rekaman keluaran LLM lokal.</div>
-  <main id="view" tabindex="-1"></main>
+  </div>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

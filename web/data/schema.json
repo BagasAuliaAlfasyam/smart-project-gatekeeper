@@ -6,7 +6,7 @@
    "label": "Ukuran tim",
    "typical": 13.0,
    "required": true,
-   "source": "Project Effort Estimation"
+   "source": "Estimasi effort proyek"
   },
   "Project_Budget_USD": {
    "min": 10000,
@@ -14,7 +14,7 @@
    "label": "Anggaran proyek (USD)",
    "typical": 1015682.72,
    "required": true,
-   "source": "BoQ V1.2"
+   "source": "Rincian biaya (BoQ)"
   },
   "Estimated_Timeline_Months": {
    "min": 1,
@@ -22,7 +22,7 @@
    "label": "Estimasi durasi (bulan)",
    "typical": 17.0,
    "required": true,
-   "source": "Project Effort Estimation"
+   "source": "Estimasi effort proyek"
   },
   "Complexity_Score": {
    "min": 1,
@@ -30,7 +30,7 @@
    "label": "Skor kompleksitas (1-10)",
    "typical": 6.03,
    "required": true,
-   "source": "BRD"
+   "source": "Dokumen kebutuhan bisnis (BRD)"
   },
   "Stakeholder_Count": {
    "min": 1,
@@ -38,7 +38,7 @@
    "label": "Jumlah stakeholder",
    "typical": 11.0,
    "required": true,
-   "source": "BRD"
+   "source": "Dokumen kebutuhan bisnis (BRD)"
   },
   "Past_Similar_Projects": {
    "min": 0,
@@ -46,7 +46,7 @@
    "label": "Jumlah proyek serupa sebelumnya",
    "typical": 2.0,
    "required": true,
-   "source": "Project Mgt Assessment Matriks"
+   "source": "Matriks penilaian proyek"
   },
   "External_Dependencies_Count": {
    "min": 0,
@@ -54,7 +54,7 @@
    "label": "Jumlah dependency eksternal",
    "typical": 3.0,
    "required": true,
-   "source": "BRD"
+   "source": "Dokumen kebutuhan bisnis (BRD)"
   },
   "Vendor_Reliability_Score": {
    "min": 0,
@@ -62,7 +62,7 @@
    "label": "Skor keandalan vendor (0-1)",
    "typical": 0.73,
    "required": false,
-   "source": "Struktur Organisasi Proyek & CV"
+   "source": "Struktur organisasi proyek dan CV tim"
   },
   "Geographical_Distribution": {
    "min": 1,
@@ -70,7 +70,7 @@
    "label": "Sebaran geografis tim (1-5)",
    "typical": 3.0,
    "required": true,
-   "source": "Struktur Organisasi Proyek & CV"
+   "source": "Struktur organisasi proyek dan CV tim"
   },
   "Market_Volatility": {
    "min": 0,
@@ -78,7 +78,7 @@
    "label": "Volatilitas pasar (0-1)",
    "typical": 0.5,
    "required": false,
-   "source": "Analisa Balance Scorecard (opsional)"
+   "source": "Analisis balanced scorecard (opsional)"
   },
   "Integration_Complexity": {
    "min": 1,
@@ -86,7 +86,7 @@
    "label": "Kompleksitas integrasi (1-10)",
    "typical": 5.625,
    "required": true,
-   "source": "BRD"
+   "source": "Dokumen kebutuhan bisnis (BRD)"
   },
   "Resource_Availability": {
    "min": 0,
@@ -94,7 +94,7 @@
    "label": "Ketersediaan resource (0-1)",
    "typical": 0.65,
    "required": true,
-   "source": "Struktur Organisasi Proyek & CV"
+   "source": "Struktur organisasi proyek dan CV tim"
   },
   "Organizational_Change_Frequency": {
    "min": 0,
@@ -102,7 +102,7 @@
    "label": "Frekuensi perubahan organisasi",
    "typical": 0.96,
    "required": false,
-   "source": "Analisa Balance Scorecard (opsional)"
+   "source": "Analisis balanced scorecard (opsional)"
   },
   "Cross_Functional_Dependencies": {
    "min": 0,
@@ -110,7 +110,7 @@
    "label": "Jumlah dependency lintas fungsi",
    "typical": 4.0,
    "required": true,
-   "source": "BRD"
+   "source": "Dokumen kebutuhan bisnis (BRD)"
   },
   "Previous_Delivery_Success_Rate": {
    "min": 0,
@@ -118,7 +118,7 @@
    "label": "Tingkat keberhasilan delivery sebelumnya (0-1)",
    "typical": 0.77,
    "required": true,
-   "source": "Project Mgt Assessment Matriks"
+   "source": "Matriks penilaian proyek"
   },
   "Project_Start_Month": {
    "min": 1,
@@ -126,7 +126,7 @@
    "label": "Bulan mulai proyek (1-12)",
    "typical": 6.0,
    "required": true,
-   "source": "TOR Klien"
+   "source": "Kerangka acuan kerja (TOR) klien"
   },
   "Seasonal_Risk_Factor": {
    "min": 0.5,
@@ -134,7 +134,7 @@
    "label": "Faktor risiko musiman",
    "typical": 1.0,
    "required": false,
-   "source": "Analisa Balance Scorecard (opsional)"
+   "source": "Analisis balanced scorecard (opsional)"
   }
  },
  "ordinal": {
@@ -149,7 +149,7 @@
    "typical": "Mixed",
    "nullable": false,
    "required": true,
-   "source": "Struktur Organisasi Proyek & CV"
+   "source": "Struktur organisasi proyek dan CV tim"
   },
   "Requirement_Stability": {
    "levels": [
@@ -161,7 +161,7 @@
    "typical": "Moderate",
    "nullable": false,
    "required": true,
-   "source": "BRD"
+   "source": "Dokumen kebutuhan bisnis (BRD)"
   },
   "Regulatory_Compliance_Level": {
    "levels": [
@@ -174,7 +174,7 @@
    "typical": "Medium",
    "nullable": false,
    "required": true,
-   "source": "TOR Klien"
+   "source": "Kerangka acuan kerja (TOR) klien"
   },
   "Technology_Familiarity": {
    "levels": [
@@ -186,7 +186,7 @@
    "typical": "Familiar",
    "nullable": false,
    "required": true,
-   "source": "Project Mgt Assessment Matriks"
+   "source": "Matriks penilaian proyek"
   },
   "Stakeholder_Engagement_Level": {
    "levels": [
@@ -200,7 +200,7 @@
    "typical": "Low",
    "nullable": false,
    "required": true,
-   "source": "Laporan Visiting Customer / BA Rapat Penjelasan"
+   "source": "Laporan kunjungan klien / berita acara rapat penjelasan"
   },
   "Executive_Sponsorship": {
    "levels": [
@@ -212,7 +212,7 @@
    "typical": "Moderate",
    "nullable": false,
    "required": true,
-   "source": "Laporan Visiting Customer / BA Rapat Penjelasan"
+   "source": "Laporan kunjungan klien / berita acara rapat penjelasan"
   },
   "Priority_Level": {
    "levels": [
@@ -225,7 +225,7 @@
    "typical": "Critical",
    "nullable": false,
    "required": true,
-   "source": "TOR Klien"
+   "source": "Kerangka acuan kerja (TOR) klien"
   },
   "Project_Manager_Experience": {
    "levels": [
@@ -238,7 +238,7 @@
    "typical": "Senior PM",
    "nullable": false,
    "required": true,
-   "source": "Struktur Organisasi Proyek & CV"
+   "source": "Struktur organisasi proyek dan CV tim"
   },
   "Org_Process_Maturity": {
    "levels": [
@@ -251,7 +251,7 @@
    "typical": "Managed",
    "nullable": false,
    "required": true,
-   "source": "Project Mgt Assessment Matriks"
+   "source": "Matriks penilaian proyek"
   },
   "Data_Security_Requirements": {
    "levels": [
@@ -264,7 +264,7 @@
    "typical": "High",
    "nullable": false,
    "required": true,
-   "source": "TOR Klien"
+   "source": "Kerangka acuan kerja (TOR) klien"
   },
   "Key_Stakeholder_Availability": {
    "levels": [
@@ -278,7 +278,7 @@
    "typical": "Moderate",
    "nullable": false,
    "required": true,
-   "source": "Laporan Visiting Customer / BA Rapat Penjelasan"
+   "source": "Laporan kunjungan klien / berita acara rapat penjelasan"
   },
   "Tech_Environment_Stability": {
    "levels": [
@@ -290,7 +290,7 @@
    "typical": "Modern/Stable",
    "nullable": true,
    "required": false,
-   "source": "Project Mgt Assessment Matriks"
+   "source": "Matriks penilaian proyek"
   },
   "Resource_Contention_Level": {
    "levels": [
@@ -302,7 +302,7 @@
    "typical": "Low",
    "nullable": false,
    "required": true,
-   "source": "Struktur Organisasi Proyek & CV"
+   "source": "Struktur organisasi proyek dan CV tim"
   },
   "Industry_Volatility": {
    "levels": [
@@ -315,7 +315,7 @@
    "typical": "Moderate",
    "nullable": false,
    "required": false,
-   "source": "Analisa Balance Scorecard (opsional)"
+   "source": "Analisis balanced scorecard (opsional)"
   },
   "Client_Experience_Level": {
    "levels": [
@@ -328,7 +328,7 @@
    "typical": "Occasional",
    "nullable": false,
    "required": true,
-   "source": "Laporan Visiting Customer / BA Rapat Penjelasan"
+   "source": "Laporan kunjungan klien / berita acara rapat penjelasan"
   },
   "Change_Control_Maturity": {
    "levels": [
@@ -340,7 +340,7 @@
    "typical": "Formal",
    "nullable": true,
    "required": false,
-   "source": "Project Mgt Assessment Matriks"
+   "source": "Matriks penilaian proyek"
   },
   "Risk_Management_Maturity": {
    "levels": [
@@ -352,7 +352,7 @@
    "typical": "Basic",
    "nullable": true,
    "required": false,
-   "source": "Project Mgt Assessment Matriks"
+   "source": "Matriks penilaian proyek"
   },
   "Documentation_Quality": {
    "levels": [
@@ -365,7 +365,7 @@
    "typical": "Basic",
    "nullable": false,
    "required": true,
-   "source": "Project Mgt Assessment Matriks"
+   "source": "Matriks penilaian proyek"
   },
   "Team_Colocation": {
    "levels": [
@@ -378,7 +378,7 @@
    "typical": "Hybrid",
    "nullable": false,
    "required": true,
-   "source": "Struktur Organisasi Proyek & CV"
+   "source": "Struktur organisasi proyek dan CV tim"
   }
  },
  "nominal": {
@@ -394,7 +394,7 @@
    "label": "Jenis proyek",
    "typical": "IT",
    "required": true,
-   "source": "TOR Klien"
+   "source": "Kerangka acuan kerja (TOR) klien"
   },
   "Methodology_Used": {
    "levels": [
@@ -407,7 +407,7 @@
    "label": "Metodologi",
    "typical": "Agile",
    "required": true,
-   "source": "TOR Klien"
+   "source": "Kerangka acuan kerja (TOR) klien"
   },
   "Funding_Source": {
    "levels": [
@@ -419,7 +419,7 @@
    "label": "Sumber pendanaan",
    "typical": "External",
    "required": true,
-   "source": "TOR Klien"
+   "source": "Kerangka acuan kerja (TOR) klien"
   },
   "Contract_Type": {
    "levels": [
@@ -431,7 +431,7 @@
    "label": "Jenis kontrak",
    "typical": "Time & Materials",
    "required": true,
-   "source": "BoQ V1.2"
+   "source": "Rincian biaya (BoQ)"
   }
  },
  "groups": [

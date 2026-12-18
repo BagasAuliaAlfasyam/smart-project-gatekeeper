@@ -30,12 +30,12 @@ export function mountGate(root) {
   root.append(
     h('section', { class: 'ctx', 'aria-label': 'Konteks gate' },
       h('div', null,
-        h('h1', null, 'Penilaian Gate: Review oleh Chief'),
-        h('p', null, 'Tahap RFP (Bispro 1.2.2), sebelum proposal dikirim ke klien. Titik terakhir tanpa komitmen ke klien.')),
-      h('ol', { class: 'flow', 'aria-label': 'Posisi gate di Bispro' },
-        h('li', null, 'BoQ V1.2'), h('li', null, 'Proposal Teknis'),
-        h('li', { class: 'now', 'aria-current': 'step' }, 'Review oleh Chief', h('small', null, 'gate di sini')),
-        h('li', null, 'Kirim ke klien'))),
+        h('h1', null, 'Penilaian kelayakan proyek'),
+        h('p', null, 'Dilakukan sebelum proposal diajukan kepada klien, sebagai bahan pertimbangan persetujuan pimpinan. Ini titik terakhir sebelum perusahaan terikat komitmen.')),
+      h('ol', { class: 'flow', 'aria-label': 'Posisi penilaian dalam proses pengajuan proposal' },
+        h('li', null, 'Rincian biaya'), h('li', null, 'Proposal teknis'),
+        h('li', { class: 'now', 'aria-current': 'step' }, 'Persetujuan pimpinan', h('small', null, 'penilaian di sini')),
+        h('li', null, 'Pengajuan ke klien'))),
   );
 
   const inputPanel = h('section', { class: 'panel input-panel', 'aria-label': 'Input penilaian' });
@@ -447,7 +447,7 @@ export function mountGate(root) {
   const WHY = {
     GO: 'Risiko rendah. Proposal dapat dilanjutkan ke klien.',
     GO_BERSYARAT: 'Risiko sedang. Boleh lanjut bila syarat gate di memo dipenuhi.',
-    NO_GO: 'Risiko tinggi. Jangan kirim proposal apa adanya: revisi, atau eskalasi ke Dir/Wadir.',
+    NO_GO: 'Risiko tinggi. Proposal tidak disarankan diajukan dalam bentuk saat ini: lakukan revisi atau eskalasikan ke manajemen.',
   };
   function labelOf(name) {
     const s = S.schema; if (!s) return name;

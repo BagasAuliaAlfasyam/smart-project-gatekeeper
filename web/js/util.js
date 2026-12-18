@@ -25,6 +25,10 @@ const PATHS = {
   spin: '<path d="M12 3a9 9 0 1 0 9 9"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.6v.1"/>',
   minus: '<path d="M5 12h14"/>',
+  arrowR: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  arrowL: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  gate: '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>',
 };
 export function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

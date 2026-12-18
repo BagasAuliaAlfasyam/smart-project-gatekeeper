@@ -75,6 +75,10 @@ def main() -> None:
                         for k in ("ml", "dl", "ensemble", "baseline_majority")},
             "per_class": card["test_metrics"]["ensemble"]["per_class"],
             "confusion": card["test_metrics"]["ensemble"]["confusion_matrix"],
+            "confusion_by_model": {k: card["test_metrics"][k]["confusion_matrix"] for k in ("ml", "dl", "ensemble")
+                                   if "confusion_matrix" in card["test_metrics"][k]},
+            "per_class_by_model": {k: card["test_metrics"][k]["per_class"] for k in ("ml", "dl", "ensemble")
+                                   if "per_class" in card["test_metrics"][k]},
             "gate": {"checks": card["gate"]["checks"], "passed": card["gate"]["passed"],
                      "thresholds": {"min_roc_auc": config.GATE_MIN_ROC_AUC, "min_f1": config.GATE_MIN_F1,
                                     "max_regression": config.GATE_MAX_REGRESSION}},

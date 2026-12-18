@@ -1,37 +1,205 @@
-// Halaman "Alur Modelling": EDA -> Preprocessing -> Modeling -> Evaluasi, lalu ke Inferensi.
-// Semua angka dibaca dari data/modelling.json (dibuat scripts/build_web_data.py dari dataset dan model card v001).
-import { h, clear, fmtNum, pct, CLASS_COLOR, CLASS_LABEL } from './util.js';
+// Alur modelling: satu halaman per langkah (EDA, Preprocessing, Modeling, Evaluasi), lalu Inferensi.
+// Semua angka dibaca dari data/modelling.json (scripts/build_web_data.py, dari dataset dan model card v001).
+import { h, clear, icon, fmtNum, pct, CLASS_COLOR, CLASS_LABEL } from './util.js';
+import { loadEngine } from './engine.js';
+
+export const STEPS = [
+  { id: 'eda', title: 'EDA', next: 'Preprocessing' },
+  { id: 'preprocessing', title: 'Preprocessing', next: 'Modeling' },
+  { id: 'modeling', title: 'Modeling', next: 'Evaluasi' },
+  { id: 'evaluasi', title: 'Evaluasi', next: 'Penilaian proyek' },
+];
 
 const CLASSES = ['Low', 'Medium', 'High', 'Critical'];
-const f3 = (v) => Number(v).toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const f4 = (v) => Number(v).toLocaleString('id-ID', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+const f3 = (v) => Number(v).toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const fv = (v) => (Number.isNaN(v) ? 'kosong' : Number(v).toLocaleString('id-ID', { maximumFractionDigits: 3 }));
 const ML_NAMES = { logistic_regression: 'Logistic Regression', hist_gradient_boosting: 'Hist Gradient Boosting', random_forest: 'Random Forest' };
+const MODEL_NAMES = { ml: 'ML · Logistic Regression', dl: 'DL · MLP (PyTorch)', ensemble: 'Ensemble' };
 
+let dataP;
+const data = () => (dataP ||= fetch('data/modelling.json').then((r) => r.json()));
+let engP;
+const engine = () => (engP ||= loadEngine('data/model.json'));
+
+// ---------- komponen kecil ----------
+function seg(label, options, value, onChange) {
+  const btns = options.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === value), dataset: { v } }, t));
+  btns.forEach((b) => b.addEventListener('click', () => {
+    btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    onChange(b.dataset.v);
+  }));
+  return h('div', { class: 'seg', role: 'group', 'aria-label': label }, ...btns);
+}
 function bar(value, max, color) {
-  return h('div', { class: 'hbar' }, h('i', { style: `width:${(100 * value / max).toFixed(1)}%;background:${color}` }));
+  return h('div', { class: 'hbar' }, h('i', { style: `width:${(100 * Math.max(0, value) / max).toFixed(1)}%;background:${color}` }));
 }
 function stacked(share) {
   return h('div', { class: 'stack100', role: 'img', 'aria-label': CLASSES.map((c) => `${c} ${pct(share[c], 0)}`).join(', ') },
-    ...CLASSES.map((c) => h('i', { style: `width:${(share[c] * 100).toFixed(1)}%;background:${CLASS_COLOR[c]}`, title: `${c} ${pct(share[c], 1)}` })));
+    ...CLASSES.map((c) => h('i', { style: `width:${(share[c] * 100).toFixed(1)}%;background:${CLASS_COLOR[c]}`, title: `${CLASS_LABEL[c]}: ${pct(share[c], 1)}` })));
 }
 function legend() {
   return h('div', { class: 'legend' }, ...CLASSES.map((c) => h('span', null, h('i', { style: `background:${CLASS_COLOR[c]}` }), CLASS_LABEL[c])));
 }
-function step(n, id, title, lead, ...kids) {
-  return h('section', { class: 'panel alur-step', id }, h('div', { class: 'ph' }, h('span', { class: 'stepno' }, String(n)), h('h2', null, title)),
-    h('div', { class: 'pb stack' }, h('p', { class: 'lead' }, lead), ...kids));
+function card(title, note, ...kids) {
+  return h('section', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, title), note ? h('span', { class: 'sp small muted' }, note) : null),
+    h('div', { class: 'pb stack' }, ...kids));
+}
+function pageHead(title, lead) {
+  return h('header', { class: 'phead' }, h('h1', null, title), h('p', null, lead));
+}
+function stepNav(id) {
+  const i = STEPS.findIndex((s) => s.id === id);
+  const prev = STEPS[i - 1];
+  const nextHref = i < STEPS.length - 1 ? `#/${STEPS[i + 1].id}` : '#/inferensi';
+  return h('nav', { class: 'stepnav', 'aria-label': 'Pindah langkah' },
+    prev ? h('a', { class: 'btn', href: `#/${prev.id}` }, icon('arrowL'), prev.title) : h('span'),
+    h('span', { class: 'small muted hint' }, 'Tombol panah kiri/kanan juga bisa dipakai'),
+    h('a', { class: 'btn primary', href: nextHref }, `Lanjut: ${STEPS[i].next}`, icon('arrowR')));
 }
 
+// ---------- 1. EDA ----------
+function pageEDA(d) {
+  const { eda } = d;
+  const maxCls = Math.max(...Object.values(eda.class_counts));
+
+  const byBox = h('div');
+  const BY = { tech: eda.by_tech_familiarity, contract: eda.by_contract };
+  const drawBy = (k) => {
+    clear(byBox).append(h('table', { class: 'bars' }, h('tbody', null, ...BY[k].map((r) => h('tr', null, h('th', null, r.level),
+      h('td', null, stacked(r.share)), h('td', { class: 'r tnum small' }, `${pct(r.share.High + r.share.Critical, 0)} High/Critical`))))));
+  };
+  drawBy('tech');
+
+  const medKeys = Object.keys(eda.median_by_class);
+  const medBox = h('div');
+  const drawMed = (k) => {
+    const m = eda.median_by_class[k];
+    const max = Math.max(...CLASSES.map((c) => m.values[c]));
+    clear(medBox).append(h('table', { class: 'bars' }, h('tbody', null, ...CLASSES.map((c) => h('tr', null, h('th', null, CLASS_LABEL[c]),
+      h('td', null, bar(m.values[c], max, CLASS_COLOR[c])), h('td', { class: 'r tnum' }, fmtNum(m.values[c])))))));
+  };
+  drawMed(medKeys[0]);
+
+  return [
+    pageHead('Memahami data sebelum memodelkan',
+      `${fmtNum(eda.n_rows)} proyek simulasi dengan ${eda.n_cols} kolom. Targetnya kelas risiko (${eda.target}) dengan 4 kelas. Hanya atribut yang sudah diketahui saat gate yang boleh dipakai.`),
+    h('div', { class: 'stat-row' },
+      h('div', null, h('div', { class: 'v' }, fmtNum(eda.n_rows)), h('div', { class: 'k' }, 'proyek')),
+      h('div', null, h('div', { class: 'v' }, String(eda.n_cols)), h('div', { class: 'k' }, 'kolom mentah')),
+      h('div', null, h('div', { class: 'v' }, String(eda.n_gate_features)), h('div', { class: 'k' }, 'atribut diketahui saat gate')),
+      h('div', null, h('div', { class: 'v' }, String(eda.runtime_excluded.length)), h('div', { class: 'k' }, 'kolom dikeluarkan (bocoran)'))),
+    h('div', { class: 'grid2' },
+      card('Sebaran kelas risiko', null,
+        h('table', { class: 'bars' }, h('tbody', null, ...CLASSES.map((c) => h('tr', null, h('th', null, CLASS_LABEL[c]),
+          h('td', null, bar(eda.class_counts[c], maxCls, CLASS_COLOR[c])), h('td', { class: 'r tnum' }, `${fmtNum(eda.class_counts[c])} (${pct(eda.class_counts[c] / eda.n_rows, 0)})`))))),
+        h('p', { class: 'small muted' }, 'Kelas tidak seimbang (Medium terbanyak), jadi evaluasi memakai F1 macro dan balanced accuracy, bukan akurasi saja.')),
+      card('Nilai kosong', null,
+        h('table', { class: 'bars' }, h('tbody', null, ...Object.entries(eda.missing).map(([c, r]) => h('tr', null, h('th', null, c.replaceAll('_', ' ')),
+          h('td', null, bar(r, 1, '#8a8178')), h('td', { class: 'r tnum' }, pct(r, 1)))))),
+        h('p', { class: 'small muted' }, 'Tiga atribut ordinal sering tidak diisi. Kosong diperlakukan sebagai informasi ("tidak disebutkan"), bukan dibuang.'))),
+    h('div', { class: 'grid2' },
+      card('Kelas risiko per kelompok', null,
+        seg('Kelompokkan menurut', [['tech', 'Kesiapan teknologi'], ['contract', 'Jenis kontrak']], 'tech', drawBy),
+        byBox, legend(),
+        h('p', { class: 'small muted' }, 'Arahkan kursor ke batang untuk melihat persentase tiap kelas.')),
+      card('Median atribut per kelas risiko', null,
+        seg('Pilih atribut', medKeys.map((k) => [k, eda.median_by_class[k].label]), medKeys[0], drawMed),
+        medBox,
+        h('p', { class: 'small muted' }, 'Proyek berisiko lebih tinggi cenderung lebih kompleks, punya rekam jejak delivery lebih rendah, dan resource lebih sedikit.'))),
+    card('Kolom yang sengaja dikeluarkan', `${eda.runtime_excluded.length} kolom`,
+      h('p', { class: 'small' }, 'Kolom ini baru diketahui setelah proyek berjalan. Memakainya untuk keputusan gate sama dengan mengintip jawaban (data leakage).'),
+      h('div', { class: 'chips' }, ...eda.runtime_excluded.map((c) => h('span', { class: 'chip' }, c.replaceAll('_', ' '))))),
+    h('p', { class: 'small muted' }, d.source),
+  ];
+}
+
+// ---------- 2. Preprocessing ----------
+async function tryBox() {
+  const [eng, idx] = await Promise.all([engine(), fetch('demo/index.json').then((r) => r.json())]);
+  const recs = Object.fromEntries(await Promise.all(idx.map(async (p) => [p.id, (await (await fetch(`data/demo/${p.id}.json`)).json()).features])));
+  const F = eng.f, L = eng.m.feature_labels || {}, ml = eng.m.ml;
+  const col = Object.fromEntries(F.column_order.map((c, i) => [c, i]));
+  const lab = (c) => L[c] || c.replaceAll('_', ' ');
+  let proj = idx[idx.length - 1].id, grp = 'ordinal';
+  const out = h('div');
+
+  const draw = () => {
+    const rec = recs[proj];
+    const x = eng.buildFeatures(rec);
+    const z = (c) => { const i = col[c]; const v = Number.isNaN(x[i]) ? ml.imputer_median[i] : x[i]; return (v - ml.scaler_mean[i]) / ml.scaler_scale[i]; };
+    let head, rows;
+    if (grp === 'numeric') {
+      head = ['Atribut', 'Nilai mentah', 'Fitur', 'Setelah standardisasi (ML)'];
+      rows = F.numeric.map((c) => [lab(c), fv(rec[c] ?? NaN), fv(x[col[c]]), f3(z(c))]);
+    } else if (grp === 'ordinal') {
+      head = ['Atribut', 'Nilai mentah', 'Kode ordinal', 'Urutan level'];
+      rows = Object.entries(F.ordinal).map(([c, lv]) => [lab(c), rec[c] ?? 'tidak disebutkan', fv(x[col[c]]), lv.join(' < ')]);
+    } else if (grp === 'missing') {
+      head = ['Atribut', 'Nilai mentah', 'Indikator kosong', 'Arti'];
+      rows = F.nullable_ordinals.map((c) => { const m = x[col[`${c}_Missing`]]; return [lab(c), rec[c] ?? 'tidak disebutkan', String(m), m ? 'tidak disebutkan di dokumen' : 'disebutkan']; });
+    } else if (grp === 'onehot') {
+      head = ['Atribut', 'Nilai mentah', 'Kolom bernilai 1', 'Kolom lain'];
+      rows = Object.entries(F.nominal).map(([c, lv]) => [lab(c), rec[c] ?? '-', `${c}__${rec[c]}`.replaceAll('_', ' '), `${lv.length - 1} kolom bernilai 0`]);
+    } else {
+      head = ['Fitur turunan', 'Rumus', 'Hasil', 'Setelah standardisasi (ML)'];
+      rows = F.engineered.map((e) => [e.name.replaceAll('_', ' '), `${lab(e.a)} ${e.op === 'div' ? '÷' : '+'} ${lab(e.b)}`, fv(x[col[e.name]]), f3(z(e.name))]);
+    }
+    clear(out).append(h('div', { class: 'tablewrap' }, h('table', { class: 'tx' },
+      h('thead', null, h('tr', null, ...head.map((t, i) => h('th', { class: i === 2 || (i === 3 && grp !== 'ordinal' && grp !== 'missing' && grp !== 'onehot') ? 'r' : '' }, t)))),
+      h('tbody', null, ...rows.map((r) => h('tr', null, ...r.map((v, i) => h('td', {
+        class: i === 2 || (i === 3 && grp !== 'ordinal' && grp !== 'missing' && grp !== 'onehot') ? 'r tnum' : i === 1 ? 'raw' : i === 3 ? 'small muted' : '',
+      }, v))))))));
+  };
+  draw();
+  return h('div', { class: 'stack' },
+    h('div', { class: 'ctrl-row' },
+      h('label', { class: 'small', for: 'tx-proj' }, 'Proyek contoh'),
+      h('select', { id: 'tx-proj', class: 'sel', onchange: (e) => { proj = e.target.value; draw(); } },
+        ...idx.map((p) => h('option', { value: p.id, selected: p.id === proj }, p.title)))),
+    seg('Kelompok fitur', [['numeric', 'Numerik'], ['ordinal', 'Ordinal'], ['missing', 'Indikator kosong'], ['onehot', 'One-hot'], ['derived', 'Fitur turunan']], grp, (v) => { grp = v; draw(); }),
+    out,
+    h('p', { class: 'small muted' }, 'Dihitung langsung di browser oleh engine.js, fungsi yang sama dengan yang dipakai saat inferensi.'));
+}
+
+function pagePre(d) {
+  const pre = d.preprocessing;
+  const tot = pre.split_sizes.train + pre.split_sizes.val + pre.split_sizes.test;
+  const tryHolder = h('div', { class: 'small muted' }, 'Memuat model...');
+  tryBox().then((n) => tryHolder.replaceWith(n)).catch(() => { tryHolder.textContent = 'Contoh transformasi gagal dimuat. Muat ulang halaman.'; });
+  const SPLIT = [['train', 'Train', '#3a3633'], ['val', 'Validasi (early stopping DL)', '#8a8178'], ['test', 'Uji (holdout)', 'var(--brand)']];
+  return [
+    pageHead(`${pre.n_raw} atribut menjadi ${pre.n_features} fitur`,
+      'Fungsi transformasi yang sama dipakai saat training, saat inferensi di server, dan di browser ini, supaya tidak ada perbedaan antara training dan serving.'),
+    card('Lima kelompok transformasi', `${pre.n_raw} → ${pre.n_features}`,
+      h('div', { class: 'pipe' }, h('div', { class: 'node' }, h('b', null, String(pre.n_raw)), h('span', null, 'atribut mentah')),
+        h('div', { class: 'arrow', 'aria-hidden': 'true' }, icon('arrowR')),
+        h('div', { class: 'tablewrap grow' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Kelompok'), h('th', { class: 'r' }, 'Kolom'), h('th', null, 'Perlakuan'))),
+          h('tbody', null, ...pre.groups.map((g) => h('tr', null, h('td', null, g.name), h('td', { class: 'r tnum' }, String(g.n)), h('td', null, g.how)))))),
+        h('div', { class: 'arrow', 'aria-hidden': 'true' }, icon('arrowR')),
+        h('div', { class: 'node dark' }, h('b', null, String(pre.n_features)), h('span', null, 'fitur model'))),
+      h('p', { class: 'small' }, pre.scaling + '.')),
+    card('Coba transformasi pada satu proyek', 'interaktif', tryHolder),
+    card('Pembagian data', `${fmtNum(tot)} proyek`,
+      h('div', { class: 'splitbar', role: 'img', 'aria-label': SPLIT.map(([k, t]) => `${t} ${pre.split_sizes[k]}`).join(', ') },
+        ...SPLIT.map(([k, t, c]) => h('i', { style: `flex:${pre.split_sizes[k]};background:${c}`, title: `${t}: ${pre.split_sizes[k]} proyek` }))),
+      h('div', { class: 'legend' }, ...SPLIT.map(([k, t, c]) => h('span', null, h('i', { style: `background:${c}` }), `${t}: ${fmtNum(pre.split_sizes[k])} (${pct(pre.split_sizes[k] / tot, 0)})`))),
+      h('p', { class: 'small muted' }, pre.split_rule + '. Hasilnya sama di setiap run, jadi model lama dan baru selalu dibandingkan pada data uji yang sama.')),
+  ];
+}
+
+// ---------- 3. Modeling ----------
 function trainingChart(hist, best) {
-  const W = 560, H = 200, P = { l: 44, r: 44, t: 12, b: 30 };
+  const W = 620, H = 230, P = { l: 44, r: 44, t: 14, b: 30 };
   const n = hist.length, x = (e) => P.l + (e - 1) / (n - 1) * (W - P.l - P.r);
   const aucs = hist.map((d) => d.val_auc), losses = hist.map((d) => d.train_loss);
   const aMin = 0.7, aMax = 0.85, lMax = Math.ceil(Math.max(...losses) * 10) / 10, lMin = 0.5;
-  const ya = (v) => P.t + (1 - (v - aMin) / (aMax - aMin)) * (H - P.t - P.b);
+  const ya = (v) => P.t + (1 - (Math.max(aMin, v) - aMin) / (aMax - aMin)) * (H - P.t - P.b);
   const yl = (v) => P.t + (1 - (v - lMin) / (lMax - lMin)) * (H - P.t - P.b);
   const path = (vals, y) => vals.map((v, i) => `${i ? 'L' : 'M'}${x(i + 1).toFixed(1)},${y(v).toFixed(1)}`).join('');
   const bx = x(best);
-  const svg = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Kurva training MLP: AUC validasi dan loss training per epoch; epoch terbaik ${best}">
+  const box = h('div', { class: 'chartbox', tabindex: '0', role: 'group', 'aria-label': `Kurva training MLP. Epoch terbaik ${best}. Gunakan panah kiri/kanan untuk melihat tiap epoch.` });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart" aria-hidden="true">
     ${[0.7, 0.75, 0.8, 0.85].map((v) => `<line x1="${P.l}" x2="${W - P.r}" y1="${ya(v)}" y2="${ya(v)}" class="grid"/><text x="${P.l - 6}" y="${ya(v) + 4}" text-anchor="end">${v.toFixed(2).replace('.', ',')}</text>`).join('')}
     <line x1="${bx}" x2="${bx}" y1="${P.t}" y2="${H - P.b}" class="best"/>
     <text x="${bx + 5}" y="${P.t + 12}" class="bestt">epoch terbaik ${best}</text>
@@ -39,123 +207,156 @@ function trainingChart(hist, best) {
     <path d="${path(aucs, ya)}" class="auc"/>
     ${[1, 5, 10, 15, 20, 25, 30].filter((e) => e <= n).map((e) => `<text x="${x(e)}" y="${H - 10}" text-anchor="middle">${e}</text>`).join('')}
     <text x="${W - P.r + 6}" y="${yl(lMax) + 4}">${String(lMax).replace('.', ',')}</text><text x="${W - P.r + 6}" y="${yl(lMin) + 4}">${String(lMin).replace('.', ',')}</text>
+    <g class="hov" visibility="hidden"><line class="hl" y1="${P.t}" y2="${H - P.b}"/><circle class="ca" r="4.5"/><circle class="cl" r="4"/></g>
+    <rect class="hit" x="${P.l - 8}" y="0" width="${W - P.l - P.r + 16}" height="${H}" fill="transparent"/>
   </svg>`;
-  const box = h('div', { class: 'chartbox' });
-  box.innerHTML = svg;
+  const tip = h('div', { class: 'tip', hidden: true });
+  box.append(tip);
+  const svg = box.querySelector('svg'), g = svg.querySelector('.hov');
+  let cur = best;
+  const show = (e) => {
+    cur = Math.min(n, Math.max(1, e));
+    const d = hist[cur - 1], px = x(cur);
+    g.setAttribute('visibility', 'visible');
+    g.querySelector('.hl').setAttribute('x1', px); g.querySelector('.hl').setAttribute('x2', px);
+    const ca = g.querySelector('.ca'); ca.setAttribute('cx', px); ca.setAttribute('cy', ya(d.val_auc));
+    const cl = g.querySelector('.cl'); cl.setAttribute('cx', px); cl.setAttribute('cy', yl(d.train_loss));
+    tip.hidden = false;
+    clear(tip).append(h('b', null, `Epoch ${cur}${cur === best ? ' · terbaik' : ''}`),
+      h('span', null, h('i', { style: 'background:#1d3f8f' }), `AUC validasi ${f4(d.val_auc)}`),
+      h('span', null, h('i', { style: 'background:#b9b2a9' }), `Loss training ${f4(d.train_loss)}`));
+    const r = px / W;
+    tip.style.left = `${(r * 100).toFixed(1)}%`;
+    tip.classList.toggle('flip', r > 0.62);
+  };
+  const hide = () => { g.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+  svg.addEventListener('pointermove', (ev) => {
+    const rc = svg.getBoundingClientRect();
+    const vx = (ev.clientX - rc.left) * W / rc.width;
+    show(Math.round((vx - P.l) / (W - P.l - P.r) * (n - 1)) + 1);
+  });
+  svg.addEventListener('pointerleave', () => { if (document.activeElement !== box) hide(); });
+  box.addEventListener('focus', () => show(cur));
+  box.addEventListener('blur', hide);
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); show(cur + (e.key === 'ArrowRight' ? 1 : -1)); }
+  });
   box.append(h('div', { class: 'legend' }, h('span', null, h('i', { style: 'background:#1d3f8f' }), 'AUC validasi (sumbu kiri)'),
-    h('span', null, h('i', { style: 'background:#b9b2a9' }), 'Loss training (sumbu kanan)'), h('span', null, 'Sumbu bawah: epoch')));
+    h('span', null, h('i', { style: 'background:#b9b2a9' }), 'Loss training (sumbu kanan)'), h('span', null, 'Sumbu bawah: epoch. Arahkan kursor ke grafik.')));
   return box;
 }
 
-export async function mountAlur(root) {
-  const d = await (await fetch('data/modelling.json')).json();
-  const { eda, preprocessing: pre, modeling: mod, evaluation: ev } = d;
-  const maxCls = Math.max(...Object.values(eda.class_counts));
-
-  const nav = h('ol', { class: 'flow alur-flow' },
-    ...[['1', 'EDA', '#eda'], ['2', 'Preprocessing', '#pre'], ['3', 'Modeling', '#mod'], ['4', 'Evaluasi', '#eva'], ['5', 'Inferensi', '#/inferensi']]
-      .map(([n, t, href]) => h('li', null, h('a', { href, onclick: href.startsWith('#/') ? null : (e) => { e.preventDefault(); document.querySelector(href)?.scrollIntoView({ behavior: 'smooth' }); } }, `${n} ${t}`))));
-
-  const s1 = step(1, 'eda', 'EDA: memahami data',
-    `${fmtNum(eda.n_rows)} proyek simulasi dengan ${eda.n_cols} kolom. Target: kelas risiko (${eda.target}) dengan 4 kelas. Hanya atribut yang sudah diketahui saat gate yang dipakai.`,
-    h('div', { class: 'stat-row' },
-      h('div', null, h('div', { class: 'v' }, fmtNum(eda.n_rows)), h('div', { class: 'k' }, 'proyek')),
-      h('div', null, h('div', { class: 'v' }, String(eda.n_cols)), h('div', { class: 'k' }, 'kolom mentah')),
-      h('div', null, h('div', { class: 'v' }, String(eda.n_gate_features)), h('div', { class: 'k' }, 'atribut diketahui saat gate')),
-      h('div', null, h('div', { class: 'v' }, String(eda.runtime_excluded.length)), h('div', { class: 'k' }, 'kolom dikeluarkan (bocoran)'))),
-    h('div', { class: 'grid2' },
-      h('div', null, h('h3', null, 'Sebaran kelas risiko'),
-        h('table', { class: 'bars' }, h('tbody', null, ...CLASSES.map((c) => h('tr', null, h('th', null, CLASS_LABEL[c]),
-          h('td', null, bar(eda.class_counts[c], maxCls, CLASS_COLOR[c])), h('td', { class: 'r tnum' }, `${fmtNum(eda.class_counts[c])} (${pct(eda.class_counts[c] / eda.n_rows, 0)})`))))),
-        h('p', { class: 'small muted' }, 'Kelas tidak seimbang (Medium terbanyak), jadi evaluasi memakai F1 macro dan balanced accuracy, bukan akurasi saja.')),
-      h('div', null, h('h3', null, 'Nilai kosong'),
-        h('table', { class: 'bars' }, h('tbody', null, ...Object.entries(eda.missing).map(([c, r]) => h('tr', null, h('th', null, c.replaceAll('_', ' ')),
-          h('td', null, bar(r, 1, '#8a8178')), h('td', { class: 'r tnum' }, pct(r, 1)))))),
-        h('p', { class: 'small muted' }, 'Tiga atribut ordinal sering tidak diisi. Kosong diperlakukan sebagai informasi ("tidak disebutkan"), bukan dibuang.'))),
-    h('div', { class: 'grid2' },
-      h('div', null, h('h3', null, 'Kelas risiko menurut kesiapan teknologi'),
-        h('table', { class: 'bars' }, h('tbody', null, ...eda.by_tech_familiarity.map((r) => h('tr', null, h('th', null, r.level),
-          h('td', null, stacked(r.share)), h('td', { class: 'r tnum small' }, `${pct(r.share.High + r.share.Critical, 0)} High/Critical`))))),
-        legend()),
-      h('div', null, h('h3', null, 'Median per kelas risiko'),
-        h('div', { class: 'tablewrap' }, h('table', null,
-          h('thead', null, h('tr', null, h('th', null, 'Atribut'), ...CLASSES.map((c) => h('th', { class: 'r' }, c)))),
-          h('tbody', null, ...Object.values(eda.median_by_class).map((m) => h('tr', null, h('td', null, m.label),
-            ...CLASSES.map((c) => h('td', { class: 'r tnum' }, fmtNum(m.values[c])))))))),
-        h('p', { class: 'small muted' }, 'Proyek berisiko lebih tinggi cenderung lebih kompleks, punya rekam jejak delivery lebih rendah, dan resource lebih sedikit.'))),
-    h('div', null, h('h3', null, 'Kolom yang sengaja dikeluarkan'),
-      h('p', { class: 'small' }, 'Kolom ini baru diketahui setelah proyek berjalan. Memakainya untuk keputusan gate sama dengan mengintip jawaban (data leakage).'),
-      h('div', { class: 'chips' }, ...eda.runtime_excluded.map((c) => h('span', { class: 'chip' }, c.replaceAll('_', ' '))))),
-    h('p', { class: 'small muted' }, d.source));
-
-  const s2 = step(2, 'pre', 'Preprocessing: 40 atribut menjadi 61 fitur',
-    `Fungsi transformasi yang sama dipakai saat training, saat inferensi di server, dan di browser ini, supaya tidak ada perbedaan antara training dan serving.`,
-    h('div', { class: 'pipe' }, h('div', { class: 'node' }, h('b', null, String(pre.n_raw)), h('span', null, 'atribut mentah')),
-      h('div', { class: 'arrow', 'aria-hidden': 'true' }, '→'),
-      h('div', { class: 'tablewrap grow' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Kelompok'), h('th', { class: 'r' }, 'Kolom'), h('th', null, 'Perlakuan'))),
-        h('tbody', null, ...pre.groups.map((g) => h('tr', null, h('td', null, g.name), h('td', { class: 'r tnum' }, String(g.n)), h('td', null, g.how)))))),
-      h('div', { class: 'arrow', 'aria-hidden': 'true' }, '→'),
-      h('div', { class: 'node dark' }, h('b', null, String(pre.n_features)), h('span', null, 'fitur model'))),
-    h('p', { class: 'small' }, pre.scaling + '.'),
-    h('h3', null, 'Pembagian data'),
-    h('div', { class: 'stat-row' },
-      h('div', null, h('div', { class: 'v' }, fmtNum(pre.split_sizes.train)), h('div', { class: 'k' }, 'train')),
-      h('div', null, h('div', { class: 'v' }, fmtNum(pre.split_sizes.val)), h('div', { class: 'k' }, 'validasi (early stopping DL)')),
-      h('div', null, h('div', { class: 'v' }, fmtNum(pre.split_sizes.test)), h('div', { class: 'k' }, 'uji (holdout, tidak disentuh saat training)'))),
-    h('p', { class: 'small muted' }, pre.split_rule + '. Hasilnya sama di setiap run, jadi model lama dan baru selalu dibandingkan pada data uji yang sama.'));
-
+function pageMod(d) {
+  const mod = d.modeling;
   const cv = Object.entries(mod.cv_scores).sort((a, b) => b[1].mean - a[1].mean);
+  const cvMax = cv[0][1].mean;
   const dl = mod.dl;
-  const s3 = step(3, 'mod', 'Modeling: ML dan DL dilatih terpisah, lalu digabung',
-    'Dua model belajar dari 61 fitur yang sama. Ensemble merata-ratakan probabilitas keduanya.',
+  const decCls = (v) => (v === 'GO' ? 'go' : v === 'NO_GO' ? 'nogo' : 'cond');
+  const decTxt = (v) => (v === 'GO' ? 'GO' : v === 'NO_GO' ? 'NO-GO' : 'GO Bersyarat');
+  return [
+    pageHead('ML dan DL dilatih terpisah, lalu digabung',
+      'Dua model belajar dari 61 fitur yang sama. Ensemble merata-ratakan probabilitas keduanya, lalu kelas tertinggi dipetakan ke keputusan gate.'),
     h('div', { class: 'grid2' },
-      h('div', null, h('h3', null, 'ML: pemilihan algoritma'),
+      card('ML: pemilihan algoritma', '5-fold CV',
         h('p', { class: 'small muted' }, mod.cv_metric + '.'),
-        h('table', null, h('thead', null, h('tr', null, h('th', null, 'Kandidat'), h('th', { class: 'r' }, 'ROC AUC'), h('th', { class: 'r' }, '± std'), h('th', null, ''))),
-          h('tbody', null, ...cv.map(([k, v]) => h('tr', { class: k === mod.ml_chosen ? 'hl' : '' }, h('td', null, ML_NAMES[k] || k),
-            h('td', { class: 'r tnum' }, f4(v.mean)), h('td', { class: 'r tnum' }, f4(v.std)),
-            h('td', null, k === mod.ml_chosen ? h('span', { class: 'badge go' }, 'dipilih') : null))))),
+        h('table', { class: 'bars cv' }, h('tbody', null, ...cv.map(([k, v]) => h('tr', { class: k === mod.ml_chosen ? 'hl' : '' },
+          h('th', null, ML_NAMES[k] || k, k === mod.ml_chosen ? h('span', { class: 'badge go', style: 'margin-left:8px' }, 'dipilih') : null),
+          h('td', null, bar(v.mean - 0.75, cvMax - 0.75, k === mod.ml_chosen ? 'var(--ink)' : '#b9b2a9')),
+          h('td', { class: 'r tnum' }, `${f4(v.mean)} ± ${f4(v.std)}`))))),
+        h('p', { class: 'small muted' }, 'Batang dimulai dari ROC AUC 0,75 supaya selisih antarkandidat terlihat.'),
         h('p', { class: 'small' }, 'Logistic Regression unggul, juga paling mudah dijelaskan dan diaudit.')),
-      h('div', null, h('h3', null, `DL: ${dl.type}`),
+      card(`DL: ${dl.type}`, `berhenti di epoch ${mod.dl_history.length}`,
         h('dl', { class: 'kv' },
-          h('dt', null, 'Lapisan tersembunyi'), h('dd', null, dl.hidden_layers.join(' → ') + ' neuron, ReLU'),
+          h('dt', null, 'Arsitektur'), h('dd', null, `61 → ${dl.hidden_layers.join(' → ')} → 4 kelas, ReLU`),
           h('dt', null, 'Dropout'), h('dd', null, String(dl.dropout).replace('.', ',')),
           h('dt', null, 'Optimizer'), h('dd', null, `AdamW, learning rate ${dl.lr}, weight decay ${dl.weight_decay}`),
           h('dt', null, 'Batch'), h('dd', null, String(dl.batch_size)),
-          h('dt', null, 'Early stopping'), h('dd', null, `patience ${dl.patience} epoch, maks ${dl.max_epochs}; berhenti di epoch ${mod.dl_history.length}, bobot terbaik epoch ${dl.best_epoch}`)),
+          h('dt', null, 'Early stopping'), h('dd', null, `patience ${dl.patience} epoch (maks ${dl.max_epochs}); bobot terbaik dari epoch ${dl.best_epoch}`)),
         trainingChart(mod.dl_history, dl.best_epoch))),
-    h('div', null, h('h3', null, 'Ensemble dan keputusan gate'),
+    card('Ensemble dan keputusan gate', null,
       h('p', { class: 'small' }, mod.ensemble + '. Skor risiko = P(High) + P(Critical).'),
-      h('div', { class: 'chips' }, ...Object.entries(mod.decision_map).map(([c, dcs]) =>
-        h('span', { class: 'badge ' + (dcs === 'GO' ? 'go' : dcs === 'NO_GO' ? 'nogo' : 'cond') }, `${c} → ${dcs.replace('_', ' ').replace('NO GO', 'NO-GO').replace('GO BERSYARAT', 'GO Bersyarat')}`)))));
+      h('div', { class: 'decmap' }, ...Object.entries(mod.decision_map).map(([c, v]) =>
+        h('div', null, h('span', { class: 'cls' }, h('i', { style: `background:${CLASS_COLOR[c]}` }), CLASS_LABEL[c]), icon('arrowR'), h('span', { class: 'badge ' + decCls(v) }, decTxt(v)))))),
+  ];
+}
 
+// ---------- 4. Evaluasi ----------
+function pageEva(d) {
+  const ev = d.evaluation;
   const M = ev.metrics;
-  const rows = [['ml', 'ML · Logistic Regression'], ['dl', 'DL · MLP (PyTorch)'], ['ensemble', 'Ensemble (dipakai)'], ['baseline_majority', 'Baseline: selalu tebak Medium']];
-  const cm = ev.confusion; const cmMax = Math.max(...cm.matrix.flat());
-  const s4 = step(4, 'eva', 'Evaluasi: diuji pada 835 proyek holdout',
-    'Ensemble paling seimbang dan jauh di atas baseline. Kesalahan fatal (risiko tinggi diprediksi rendah) jarang terjadi.',
-    h('div', { class: 'tablewrap' }, h('table', null,
-      h('thead', null, h('tr', null, h('th', null, 'Model'), h('th', { class: 'r' }, 'ROC AUC'), h('th', { class: 'r' }, 'F1 macro'), h('th', { class: 'r' }, 'Akurasi'), h('th', { class: 'r' }, 'Balanced acc.'), h('th', { class: 'r' }, 'AUC skor risiko'))),
-      h('tbody', null, ...rows.map(([k, name]) => h('tr', { class: k === 'ensemble' ? 'hl' : '' }, h('td', null, name),
-        ...['roc_auc_ovr', 'f1_macro', 'accuracy', 'balanced_accuracy', 'risk_auc'].map((m) => h('td', { class: 'r tnum' }, M[k][m] == null ? '-' : f4(M[k][m])))))))),
+  const CM = ev.confusion_by_model || { ensemble: ev.confusion };
+  const PC = ev.per_class_by_model || { ensemble: ev.per_class };
+  let model = 'ensemble', mode = 'n';
+
+  const mtBody = h('tbody');
+  const drawMetrics = () => {
+    const rows = [['ml', 'ML · Logistic Regression'], ['dl', 'DL · MLP (PyTorch)'], ['ensemble', 'Ensemble (dipakai)'], ['baseline_majority', 'Baseline: selalu tebak Medium']];
+    clear(mtBody).append(...rows.map(([k, name]) => h('tr', { class: k === model ? 'hl' : '' }, h('td', null, name),
+      ...['roc_auc_ovr', 'f1_macro', 'accuracy', 'balanced_accuracy', 'risk_auc'].map((m) => h('td', { class: 'r tnum' }, M[k][m] == null ? '-' : f4(M[k][m]))))));
+  };
+
+  const cmBox = h('div'), pcBox = h('div'), sumBox = h('p', { class: 'small' });
+  const drawCM = () => {
+    const cm = CM[model] || CM.ensemble;
+    const rowsum = cm.matrix.map((r) => r.reduce((a, b) => a + b, 0));
+    const val = (i, j) => (mode === 'p' ? cm.matrix[i][j] / rowsum[i] : cm.matrix[i][j]);
+    const vmax = Math.max(...cm.matrix.flatMap((r, i) => r.map((_, j) => val(i, j))));
+    clear(cmBox).append(h('div', { class: 'tablewrap' }, h('table', { class: 'cm' },
+      h('thead', null, h('tr', null, h('th', { class: 'corner' }, 'Sebenarnya \\ Prediksi'), ...cm.labels.map((l) => h('th', null, l)))),
+      h('tbody', null, ...cm.matrix.map((row, i) => h('tr', null, h('th', { class: 'rl' }, cm.labels[i]),
+        ...row.map((v, j) => {
+          const s = val(i, j) / vmax;
+          return h('td', { style: `background:rgba(14,14,14,${(0.06 + 0.8 * s).toFixed(2)});color:${s > 0.45 ? '#fff' : 'var(--text)'}`,
+            title: `${cm.labels[i]} diprediksi ${cm.labels[j]}: ${v} proyek (${pct(v / rowsum[i], 1)} dari baris)` }, mode === 'p' ? pct(v / rowsum[i], 0) : String(v));
+        })))))));
+    const hc = rowsum[2] + rowsum[3];
+    const toMed = cm.matrix[2][1] + cm.matrix[3][1], toLow = cm.matrix[2][0] + cm.matrix[3][0];
+    const lowHigh = cm.matrix[0][2] + cm.matrix[0][3];
+    clear(sumBox).append(`${MODEL_NAMES[model]}: ${toMed} dari ${hc} proyek High/Critical turun ke Medium (tetap GO Bersyarat, jadi masih diberi syarat), ${toLow} diprediksi Low, dan ${lowHigh} proyek Low diprediksi High/Critical.`);
+    const pc = PC[model] || PC.ensemble;
+    clear(pcBox).append(h('div', { class: 'tablewrap' }, h('table', null,
+      h('thead', null, h('tr', null, h('th', null, 'Kelas'), h('th', { class: 'r' }, 'Precision'), h('th', { class: 'r' }, 'Recall'), h('th', { class: 'r' }, 'F1'), h('th', { class: 'r' }, 'Jumlah'))),
+      h('tbody', null, ...CLASSES.map((c) => h('tr', null, h('td', null, h('span', { class: 'cls' }, h('i', { style: `background:${CLASS_COLOR[c]}` }), CLASS_LABEL[c])),
+        h('td', { class: 'r tnum' }, f3(pc[c].precision)), h('td', { class: 'r tnum' }, f3(pc[c].recall)), h('td', { class: 'r tnum' }, f3(pc[c].f1)), h('td', { class: 'r tnum' }, String(pc[c].support))))))));
+  };
+  const redraw = () => { drawMetrics(); drawCM(); };
+  redraw();
+
+  return [
+    pageHead(`Diuji pada ${fmtNum(ev.n_test)} proyek holdout`,
+      'Data uji tidak pernah dilihat saat training. Ensemble paling seimbang dan jauh di atas baseline; kesalahan fatal (risiko tinggi diprediksi rendah) jarang terjadi.'),
+    h('div', { class: 'toolbar' },
+      h('span', { class: 'small' }, 'Tampilkan model'),
+      seg('Pilih model', [['ml', 'ML'], ['dl', 'DL'], ['ensemble', 'Ensemble']], model, (v) => { model = v; redraw(); }),
+      h('span', { class: 'small muted' }, 'Confusion matrix dan kinerja per kelas ikut berganti.')),
+    card('Metrik pada data uji', 'baris tebal = model yang ditampilkan',
+      h('div', { class: 'tablewrap' }, h('table', null,
+        h('thead', null, h('tr', null, h('th', null, 'Model'), h('th', { class: 'r' }, 'ROC AUC'), h('th', { class: 'r' }, 'F1 macro'), h('th', { class: 'r' }, 'Akurasi'), h('th', { class: 'r' }, 'Balanced acc.'), h('th', { class: 'r' }, 'AUC skor risiko'))),
+        mtBody))),
     h('div', { class: 'grid2' },
-      h('div', null, h('h3', null, 'Confusion matrix ensemble'),
-        h('p', { class: 'small muted' }, 'Baris: kelas sebenarnya. Kolom: prediksi.'),
-        h('div', { class: 'tablewrap' }, h('table', { class: 'cm' },
-          h('thead', null, h('tr', null, h('th', null, ''), ...cm.labels.map((l) => h('th', null, l)))),
-          h('tbody', null, ...cm.matrix.map((row, i) => h('tr', null, h('th', { class: 'rl' }, cm.labels[i]),
-            ...row.map((v, j) => h('td', { style: `background:rgba(14,14,14,${(0.08 + 0.8 * v / cmMax).toFixed(2)});color:${v / cmMax > 0.45 ? '#fff' : 'var(--text)'}`, title: `${cm.labels[i]} → ${cm.labels[j]}` }, String(v))))))))),
-      h('div', null, h('h3', null, 'Validation gate sebelum model dipakai'),
-        h('ul', { class: 'checks' }, ...Object.entries(ev.gate.checks).map(([k, ok]) => h('li', { class: ok ? 'ok' : 'bad' }, `${ok ? 'Lolos' : 'Gagal'}: ${k.replace('roc_auc_ovr', 'ROC AUC').replace('f1_macro', 'F1 macro').replace('0.8', '0,80').replace('0.55', '0,55')}`)),
-          h('li', { class: 'ok' }, `Aturan untuk model baru: ROC AUC tidak boleh turun lebih dari ${String(ev.gate.thresholds.max_regression).replace('.', ',')} dari model production`)),
-        h('p', { class: 'small' }, `Low tidak pernah diprediksi High/Critical, dan Critical tidak pernah diprediksi Low. ${cm.matrix[3][1] + cm.matrix[2][1]} dari ${cm.matrix[2].reduce((a, b) => a + b, 0) + cm.matrix[3].reduce((a, b) => a + b, 0)} proyek High/Critical turun ke Medium (GO Bersyarat), sehingga masih mendapat syarat gate; ${cm.matrix[2][0] + cm.matrix[3][0]} proyek High diprediksi Low.`),
-        h('p', { class: 'small muted' }, 'Metrik diukur pada data simulasi, belum pada proyek riil Neuronworks.'))));
+      card('Confusion matrix', null,
+        seg('Satuan', [['n', 'Jumlah proyek'], ['p', 'Persen per baris']], mode, (v) => { mode = v; drawCM(); }),
+        cmBox, sumBox,
+        h('p', { class: 'small muted' }, 'Baris: kelas sebenarnya. Kolom: prediksi. Diagonal = prediksi benar. Arahkan kursor ke sel untuk detail.')),
+      h('div', { class: 'stack' },
+        card('Kinerja per kelas', null, pcBox),
+        card('Validation gate sebelum model dipakai', ev.gate.passed ? 'lolos' : 'gagal',
+          h('ul', { class: 'gate-checks' }, ...Object.entries(ev.gate.checks).map(([k, ok]) => h('li', null, h('span', { class: ok ? 'p' : 'f' }, icon(ok ? 'check' : 'x')),
+            `${k.replace('roc_auc_ovr', 'ROC AUC').replace('f1_macro', 'F1 macro').replace('0.8', '0,80').replace('0.55', '0,55')}`)),
+            h('li', null, h('span', { class: 'p' }, icon('check')), `Model baru: ROC AUC tidak boleh turun lebih dari ${String(ev.gate.thresholds.max_regression).replace('.', ',')} dari model production`)),
+          h('p', { class: 'small muted' }, 'Metrik diukur pada data simulasi, belum pada proyek riil Neuronworks.')))),
+  ];
+}
 
-  const cta = h('section', { class: 'panel cta' }, h('div', { class: 'pb row' },
-    h('div', null, h('h2', null, '5. Inferensi'), h('p', { class: 'small muted' }, 'Coba model v001 langsung: isi form atau pilih dokumen contoh. ML dan DL dihitung di browser Anda.')),
-    h('a', { class: 'btn primary', href: '#/inferensi', style: 'margin-left:auto' }, 'Buka Inferensi')));
+const PAGES = { eda: pageEDA, preprocessing: pagePre, modeling: pageMod, evaluasi: pageEva };
 
-  clear(root).append(h('div', { class: 'ctx' }, h('div', null, h('h1', null, 'Alur Modelling'),
-    h('p', null, `Dari data mentah sampai model ${d.model_version} yang dipakai untuk penilaian gate "Review oleh Chief". Ikuti langkah 1 sampai 5.`)), nav),
-  h('div', { class: 'stack', style: 'margin-top:16px' }, s1, s2, s3, s4, cta));
+export async function mountStep(id, root) {
+  root.append(h('p', { class: 'small muted', style: 'padding:24px 0' }, 'Memuat...'));
+  try {
+    const d = await data();
+    clear(root).append(h('div', { class: 'stack' }, ...PAGES[id](d), stepNav(id)));
+  } catch (e) {
+    console.error(e);
+    clear(root).append(h('div', { class: 'alert err', role: 'alert' }, icon('alert'), h('div', null, h('strong', null, 'Data modelling gagal dimuat'), h('div', null, 'Periksa koneksi lalu muat ulang halaman.'))));
+  }
 }
