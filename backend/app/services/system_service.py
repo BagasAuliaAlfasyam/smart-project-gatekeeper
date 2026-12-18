@@ -25,21 +25,27 @@ def form_schema() -> dict:
     def typical(group: str, col: str, stat: str):
         return reference[group][col][stat] if reference else None
 
+    def meta(col: str) -> dict:
+        return {"required": col not in config.OPTIONAL_FEATURES, "source": config.FIELD_SOURCES[col]}
+
     return {
         "numeric": {
-            col: {"min": lo, "max": hi, "label": FEATURE_LABELS[col], "typical": typical("numeric", col, "median")}
+            col: {"min": lo, "max": hi, "label": FEATURE_LABELS[col], "typical": typical("numeric", col, "median"),
+                  **meta(col)}
             for col, (lo, hi) in config.NUMERIC_FEATURES.items()
         },
         "ordinal": {
             col: {"levels": levels, "label": FEATURE_LABELS[col], "typical": typical("categorical", col, "mode"),
-                  "nullable": col in config.NULLABLE_ORDINALS}
+                  "nullable": col in config.NULLABLE_ORDINALS, **meta(col)}
             for col, levels in config.ORDINAL_FEATURES.items()
         },
         "nominal": {
-            col: {"levels": levels, "label": FEATURE_LABELS[col], "typical": typical("categorical", col, "mode")}
+            col: {"levels": levels, "label": FEATURE_LABELS[col], "typical": typical("categorical", col, "mode"),
+                  **meta(col)}
             for col, levels in config.NOMINAL_FEATURES.items()
         },
         "groups": [{"title": title, "fields": fields} for title, fields in config.FORM_GROUPS],
+        "optional_features": config.OPTIONAL_FEATURES,
         "classes": config.CLASSES,
         "decision_map": config.DECISION_MAP,
         "decision_labels": config.DECISION_LABELS,

@@ -69,24 +69,31 @@ Dipakai untuk membangun form dan memberi nilai default. `typical` = median (nume
 
 ```json
 {
-  "numeric": {"Team_Size": {"min": 1, "max": 500, "label": "Ukuran tim", "typical": 13.0}},
+  "numeric": {"Team_Size": {"min": 1, "max": 500, "label": "Ukuran tim", "typical": 13.0,
+                            "required": true, "source": "Project Effort Estimation"}},
   "ordinal": {
     "Requirement_Stability": {"levels": ["Volatile", "Moderate", "Stable"], "label": "Stabilitas requirement",
-                              "typical": "Moderate", "nullable": false},
+                              "typical": "Moderate", "nullable": false, "required": true, "source": "BRD"},
     "Tech_Environment_Stability": {"levels": ["Legacy/Unstable", "Mixed", "Modern/Stable"],
-                                   "label": "Stabilitas lingkungan teknologi", "typical": "Modern/Stable", "nullable": true}
+                                   "label": "Stabilitas lingkungan teknologi", "typical": "Modern/Stable", "nullable": true,
+                                   "required": false, "source": "Project Mgt Assessment Matriks"}
   },
   "nominal": {"Contract_Type": {"levels": ["Time & Materials", "Fixed-Price", "Cost-Plus", "Hybrid"],
-                                "label": "Jenis kontrak", "typical": "Time & Materials"}},
+                                "label": "Jenis kontrak", "typical": "Time & Materials",
+                                "required": true, "source": "BoQ V1.2"}},
   "groups": [
     {"title": "Profil Proyek", "fields": ["Project_Type", "Project_Budget_USD", "..."]},
     {"title": "Kontrak & Pendanaan", "fields": ["Contract_Type", "Funding_Source"]}
   ],
+  "optional_features": ["Market_Volatility", "Industry_Volatility", "Seasonal_Risk_Factor", "Organizational_Change_Frequency",
+                        "Vendor_Reliability_Score", "Tech_Environment_Stability", "Change_Control_Maturity", "Risk_Management_Maturity"],
   "classes": ["Low", "Medium", "High", "Critical"],
   "decision_map": {"Low": "GO", "Medium": "GO_BERSYARAT", "High": "NO_GO", "Critical": "NO_GO"},
   "decision_labels": {"GO": "GO", "GO_BERSYARAT": "GO Bersyarat", "NO_GO": "NO-GO"}
 }
 ```
+
+Setiap field memuat `required` (bool) dan `source` (dokumen Bispro asal datanya, label Indonesia untuk UI). Aturannya mengikuti Bispro: field wajib berasal dari dokumen yang wajib pada gate "Review oleh Chief" (32 field); field opsional (8, daftar di `optional_features`) berasal dari dokumen opsional atau kondisional (Analisa Balance Scorecard, Vendor_Reliability_Score yang hanya relevan bila memakai vendor) atau memang boleh tidak disebut (3 ordinal `nullable`).
 
 `groups` (urut tampil): Profil Proyek, Kontrak & Pendanaan, Klien & Stakeholder, Scope & Kompleksitas, Kapabilitas Tim, Teknologi & Dependency, Organisasi & Pasar. Setiap field skema muncul tepat di satu grup; tipe field (numeric/ordinal/nominal) dicari lewat nama.
 
@@ -142,6 +149,7 @@ Satu proyek -> prediksi + memo gate. Isi **tepat salah satu**: `features` atau `
 ```
 
 - Mode form (`features`) selalu bisa dipakai; bila LLM tidak tersedia, memo dibuat dari template (`generated_by: "template"`).
+- Pada mode form, **32 field wajib harus terisi**; kekurangannya ditolak **422** dengan pesan Indonesia, mis. `"Data wajib belum diisi (2 field): Ukuran tim, Jenis kontrak"` (di `detail[0].msg`; `null` dianggap kosong). Field opsional boleh dihilangkan atau `null`; nilai yang diisi tetap divalidasi rentangnya. 5 field opsional "isi tipikal" (`Market_Volatility`, `Industry_Volatility`, `Seasonal_Risk_Factor`, `Organizational_Change_Frequency`, `Vendor_Reliability_Score`) yang kosong diisi nilai tipikal training dan masuk `assumed_fields` (sama seperti mode dokumen). 3 ordinal nullable yang kosong tetap `null` dan masuk `not_stated_fields`. `/predict` tidak berubah (tetap mewajibkan semua field kecuali 3 ordinal nullable).
 - Mode dokumen (`report_text`) membutuhkan Claude API: LLM mengekstrak atribut (nilai Rupiah dikonversi ke USD dengan `USD_IDR_RATE`, default 16000). Tanpa LLM -> **503**.
 - `use_llm: false` memaksa memo template.
 
@@ -150,8 +158,8 @@ Response:
 ```json
 {
   "input_mode": "form",
-  "features": { "...40 field; nullable bisa null...": "..." },
-  "extraction": null,
+  "features": { "...40 field nilai final; hanya 3 ordinal nullable yang bisa null...": "..." },
+  "extraction": {"assumed_fields": ["Seasonal_Risk_Factor"], "not_stated_fields": ["Tech_Environment_Stability"], "project_name": null},
   "prediction": { "...Prediction seperti di atas..." },
   "recommendation": {
     "generated_by": "llm",
@@ -174,7 +182,7 @@ Response:
 - `generated_by`: `"llm"` atau `"template"` (`model` hanya terisi untuk `llm`). Pada fallback karena LLM gagal, `caveats[0]` menjelaskan alasannya.
 - `priority` ∈ `Tinggi | Sedang | Rendah`. `gate_conditions` = syarat dengan tenggat (sebelum proposal dikirim, sebelum BA Negosiasi, atau paling lambat sebelum Handover Clarification); **kosong untuk `GO`**.
 - `retrieved` selalu menyertakan potongan knowledge base tentang kriteria keputusan gate; `sources` merujuk `retrieved[].id`.
-- Mode dokumen mengisi `extraction`: `{"assumed_fields": ["Team_Size", ...], "project_name": "..." | null}`. `assumed_fields` = field wajib yang tidak disebut di dokumen dan diisi nilai tipikal training (tampilkan sebagai asumsi); ordinal nullable yang tidak disebut dibiarkan `null`, bukan asumsi. `features` berisi nilai final yang dipakai model.
+- `extraction` selalu terisi (mode form dan dokumen): `{"assumed_fields": [...], "not_stated_fields": [...], "project_name": "..." | null}`. `assumed_fields` = field yang kosong/tidak disebut dan diisi nilai tipikal training (tampilkan sebagai asumsi; mode form maksimal 5, mode dokumen sampai 37). `not_stated_fields` = ordinal nullable (`Tech_Environment_Stability`, `Change_Control_Maturity`, `Risk_Management_Maturity`) yang kosong dan dibiarkan `null`, bukan asumsi. `project_name` hanya terisi pada mode dokumen. `features` berisi nilai final yang dipakai model.
 
 ---
 

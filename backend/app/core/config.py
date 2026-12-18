@@ -140,6 +140,53 @@ FORM_GROUPS: list[tuple[str, list[str]]] = [
     ]),
 ]
 
+# Dokumen sumber tiap field (label Bispro, ditampilkan di UI). Dokumen yang wajib pada gate
+# "Review oleh Chief" (RFP) membuat fieldnya wajib; dokumen opsional/kondisional membuat fieldnya opsional.
+_SOURCE_FIELDS: dict[str, list[str]] = {
+    "BoQ V1.2": ["Project_Budget_USD", "Contract_Type"],
+    "TOR Klien": [
+        "Project_Type", "Funding_Source", "Methodology_Used", "Priority_Level",
+        "Regulatory_Compliance_Level", "Data_Security_Requirements", "Project_Start_Month",
+    ],
+    "BRD": [
+        "Requirement_Stability", "Complexity_Score", "Integration_Complexity",
+        "External_Dependencies_Count", "Cross_Functional_Dependencies", "Stakeholder_Count",
+    ],
+    "Project Effort Estimation": ["Estimated_Timeline_Months", "Team_Size"],
+    "Struktur Organisasi Proyek & CV": [
+        "Team_Experience_Level", "Project_Manager_Experience", "Team_Colocation", "Geographical_Distribution",
+        "Resource_Availability", "Resource_Contention_Level", "Vendor_Reliability_Score",
+    ],
+    "Project Mgt Assessment Matriks": [
+        "Technology_Familiarity", "Org_Process_Maturity", "Documentation_Quality", "Past_Similar_Projects",
+        "Previous_Delivery_Success_Rate", "Tech_Environment_Stability", "Change_Control_Maturity",
+        "Risk_Management_Maturity",
+    ],
+    "Laporan Visiting Customer / BA Rapat Penjelasan": [
+        "Client_Experience_Level", "Stakeholder_Engagement_Level", "Key_Stakeholder_Availability",
+        "Executive_Sponsorship",
+    ],
+    "Analisa Balance Scorecard (opsional)": [
+        "Market_Volatility", "Industry_Volatility", "Seasonal_Risk_Factor", "Organizational_Change_Frequency",
+    ],
+}
+FIELD_SOURCES: dict[str, str] = {col: doc for doc, cols in _SOURCE_FIELDS.items() for col in cols}
+assert set(FIELD_SOURCES) == set(RAW_FEATURES) and sum(map(len, _SOURCE_FIELDS.values())) == len(RAW_FEATURES), \
+    "FIELD_SOURCES harus mencakup RAW_FEATURES tepat satu kali"
+
+# Opsional (form boleh kosong). Dua jenis:
+#  - FILLABLE_OPTIONAL: kosong -> diisi nilai tipikal data training dan dicatat sebagai asumsi (`assumed_fields`).
+#  - NULLABLE_ORDINALS: kosong -> tetap kosong (model dilatih dengan indikator `_Missing`); dilaporkan
+#    sebagai `not_stated_fields`, bukan asumsi.
+# Field lain wajib.
+FILLABLE_OPTIONAL = [
+    "Market_Volatility", "Industry_Volatility", "Seasonal_Risk_Factor", "Organizational_Change_Frequency",
+    "Vendor_Reliability_Score",
+]
+OPTIONAL_FEATURES: list[str] = FILLABLE_OPTIONAL + NULLABLE_ORDINALS
+REQUIRED_FEATURES: list[str] = [c for c in RAW_FEATURES if c not in OPTIONAL_FEATURES]
+assert set(OPTIONAL_FEATURES) <= set(RAW_FEATURES) and len(REQUIRED_FEATURES) == 32
+
 # ---------------------------------------------------------------------------
 # Training
 # ---------------------------------------------------------------------------
@@ -183,6 +230,9 @@ LLM_PROVIDER = os.getenv("LLM_PROVIDER", "anthropic").lower()
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "claude-opus-5-5")
 LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S", "300"))
+
+# Origin frontend lain yang boleh memanggil API (dipisah koma), mis. domain Vercel. Kosong = tanpa CORS.
+CORS_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
 RAG_TOP_K = 4
 # Pengaman biaya: batas panggilan LLM per jam (jendela bergulir, seluruh pengguna). 0 = tanpa batas.
 # Setelah terlampaui, memo memakai template dan mode dokumen ditolak dengan HTTP 429.

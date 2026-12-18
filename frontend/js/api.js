@@ -1,5 +1,5 @@
 // Semua pemanggilan HTTP ke backend: satu fungsi per endpoint.
-const BASE = '/api';
+const BASE = `${(window.GATEKEEPER_API_ORIGIN || '').replace(/\/$/, '')}/api`;
 
 export class ApiError extends Error {
   constructor(message, status) { super(message); this.name = 'ApiError'; this.status = status; }

@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Literal
 
 from pydantic import BaseModel, Field, create_model, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.core import config
 from app.ml.features import FEATURE_LABELS
@@ -11,14 +12,20 @@ from app.ml.features import FEATURE_LABELS
 Decision = Literal["GO", "GO_BERSYARAT", "NO_GO"]
 
 
-def _feature_fields() -> dict:
-    """Field ProjectFeatures dihasilkan dari config agar satu sumber kebenaran dengan data validation."""
+def _feature_fields(optional: frozenset[str] = frozenset()) -> dict:
+    """Field fitur dihasilkan dari config agar satu sumber kebenaran dengan data validation.
+
+    `optional` = kolom yang boleh kosong (default None); ordinal nullable selalu boleh kosong.
+    """
     fields: dict = {}
     for col, (lo, hi) in config.NUMERIC_FEATURES.items():
-        fields[col] = (float, Field(..., ge=lo, le=hi, description=FEATURE_LABELS[col]))
+        if col in optional:
+            fields[col] = (float | None, Field(None, ge=lo, le=hi, description=FEATURE_LABELS[col]))
+        else:
+            fields[col] = (float, Field(..., ge=lo, le=hi, description=FEATURE_LABELS[col]))
     for col, levels in {**config.ORDINAL_FEATURES, **config.NOMINAL_FEATURES}.items():
         level_type = Literal[tuple(levels)]  # type: ignore[valid-type]
-        if col in config.NULLABLE_ORDINALS:
+        if col in config.NULLABLE_ORDINALS or col in optional:
             fields[col] = (level_type | None, Field(None, description=FEATURE_LABELS[col]))
         else:
             fields[col] = (level_type, Field(..., description=FEATURE_LABELS[col]))
@@ -31,11 +38,33 @@ ProjectFeatures = create_model(
     **_feature_fields(),
 )
 
+# Input form /assess: field opsional boleh kosong (diisi nilai tipikal atau dibiarkan kosong di service).
+AssessFeatures = create_model(
+    "AssessFeatures",
+    __doc__="Atribut proyek dari form: field wajib harus terisi, field opsional boleh kosong.",
+    **_feature_fields(frozenset(config.OPTIONAL_FEATURES)),
+)
+
 
 class AssessRequest(BaseModel):
-    features: ProjectFeatures | None = None
+    features: AssessFeatures | None = None
     report_text: str | None = Field(None, min_length=1, max_length=40000)
     use_llm: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def _required_fields_present(cls, data):
+        """Tolak form yang field wajibnya kosong dengan satu pesan Indonesia yang menyebut label-labelnya."""
+        feats = data.get("features") if isinstance(data, dict) else None
+        if isinstance(feats, dict):
+            missing = [FEATURE_LABELS[c] for c in config.REQUIRED_FEATURES if feats.get(c) is None]
+            if missing:
+                raise PydanticCustomError(
+                    "required_fields_missing",
+                    "Data wajib belum diisi ({count} field): {labels}",
+                    {"count": len(missing), "labels": ", ".join(missing)},
+                )
+        return data
 
     @model_validator(mode="after")
     def _exactly_one_input(self):
@@ -90,7 +119,8 @@ class PredictResponse(BaseModel):
 
 
 class Extraction(BaseModel):
-    assumed_fields: list[str]
+    assumed_fields: list[str]           # diisi nilai tipikal karena kosong/tidak disebut
+    not_stated_fields: list[str] = []   # ordinal nullable yang dibiarkan kosong (bukan asumsi)
     project_name: str | None = None
 
 

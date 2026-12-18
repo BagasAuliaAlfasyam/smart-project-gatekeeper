@@ -78,6 +78,12 @@ def _schema() -> dict:
     return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
 
 
+def typical_value(reference: dict, col: str):
+    """Nilai tipikal data training: median (numerik) atau modus (kategorikal)."""
+    ref = reference["numeric"].get(col) or reference["categorical"][col]
+    return ref.get("median", ref.get("mode"))
+
+
 def extract_features(report_text: str, reference: dict) -> dict:
     data = llm_client.generate_json(
         system=SYSTEM_PROMPT,
@@ -90,8 +96,7 @@ def extract_features(report_text: str, reference: dict) -> dict:
     for col in config.RAW_FEATURES:
         value = data.get(col)
         if value is None and col not in config.NULLABLE_ORDINALS:
-            ref = reference["numeric"].get(col) or reference["categorical"][col]
-            value = ref.get("median", ref.get("mode"))
+            value = typical_value(reference, col)
             assumed.append(col)
         features[col] = value
     return {"features": features, "assumed_fields": assumed, "project_name": data.get("project_name")}

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from app.core import config
-from app.genai.extractor import extract_features
+from app.genai.extractor import extract_features, typical_value
 from app.genai.llm_client import LLMUnavailable, llm_client
 from app.genai.recommender import recommend
 from app.mlops.serving import model_server
@@ -28,20 +28,26 @@ _RATE_LIMIT_CAVEAT = (
 def assess(features: dict | None, report_text: str | None, use_llm: bool) -> dict:
     """Asesmen gate satu proyek dari form (`features`) atau teks dokumen marketing (`report_text`)."""
     predictor = require_predictor()
-    extraction = None
     if report_text is not None:
         extracted = _extract(report_text, predictor.reference)
         features = _sanitize(extracted["features"])
-        extraction = {"assumed_fields": extracted["assumed_fields"], "project_name": extracted["project_name"]}
+        assumed, project_name = extracted["assumed_fields"], extracted["project_name"]
+    else:
+        features, assumed = _fill_optional(features, predictor.reference)
+        project_name = None
+    extraction = {
+        "assumed_fields": assumed,
+        "not_stated_fields": [c for c in config.NULLABLE_ORDINALS if features.get(c) is None],
+        "project_name": project_name,
+    }
 
     prediction = model_server.predict([features], source="assessment")[0]
-    assumed = extraction["assumed_fields"] if extraction else []
     over_quota = use_llm and llm_client.enabled and not llm_budget.try_acquire()
     recommendation = recommend(features, prediction, assumed, use_llm and not over_quota)
     if over_quota:
         recommendation["report"]["caveats"].insert(0, _RATE_LIMIT_CAVEAT)
     return {
-        "input_mode": "text" if extraction else "form",
+        "input_mode": "text" if report_text is not None else "form",
         "features": features,
         "extraction": extraction,
         "prediction": prediction,
@@ -69,3 +75,16 @@ def _sanitize(features: dict) -> dict:
     for col, (lo, hi) in config.NUMERIC_FEATURES.items():
         clean[col] = min(max(float(clean[col]), lo), hi)
     return clean
+
+
+def _fill_optional(features: dict, reference: dict) -> tuple[dict, list[str]]:
+    """Isi field opsional yang kosong dengan nilai tipikal training (sama seperti ekstraksi dokumen).
+
+    Mengembalikan (fitur lengkap, daftar field yang diasumsikan). Ordinal nullable tidak diisi.
+    """
+    filled, assumed = dict(features), []
+    for col in config.FILLABLE_OPTIONAL:
+        if filled.get(col) is None:
+            filled[col] = typical_value(reference, col)
+            assumed.append(col)
+    return filled, assumed

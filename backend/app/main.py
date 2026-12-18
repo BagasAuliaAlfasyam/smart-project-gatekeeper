@@ -5,6 +5,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api.errors import register_exception_handlers
@@ -33,6 +34,9 @@ async def lifespan(_: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="Smart Project Gatekeeper & Loss Prevention System", version="2.0.0", lifespan=lifespan)
     register_exception_handlers(app)
+    if config.CORS_ORIGINS:   # frontend di domain lain (mis. Vercel) memanggil API ini
+        app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS,
+                           allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
     app.include_router(api_router)
     if config.FRONTEND_DIR.exists():   # dipasang terakhir agar tidak menimpa /api
         app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")

@@ -15,9 +15,9 @@ const SAMPLE_RISKY = {
   Integration_Complexity: 6, Resource_Availability: 0.7, Priority_Level: 'Medium', Organizational_Change_Frequency: 0.5,
   Cross_Functional_Dependencies: 1, Previous_Delivery_Success_Rate: 0.75, Project_Manager_Experience: 'Senior PM',
   Org_Process_Maturity: 'Defined', Data_Security_Requirements: 'High', Key_Stakeholder_Availability: 'Moderate',
-  Tech_Environment_Stability: null, Contract_Type: 'Fixed-Price', Resource_Contention_Level: 'Medium', Industry_Volatility: 'Moderate',
+  Tech_Environment_Stability: null, Contract_Type: 'Fixed-Price', Resource_Contention_Level: 'Medium', Industry_Volatility: null,   // opsional dikosongkan: contoh fitur nilai tipikal (keputusan tetap NO-GO)
   Client_Experience_Level: 'Regular', Change_Control_Maturity: 'Formal', Risk_Management_Maturity: 'Formal',
-  Team_Colocation: 'Hybrid', Documentation_Quality: 'Basic', Project_Start_Month: 3, Seasonal_Risk_Factor: 1.0,
+  Team_Colocation: 'Hybrid', Documentation_Quality: 'Basic', Project_Start_Month: 3, Seasonal_Risk_Factor: null,
 };
 
 export function mountGate(root) {
@@ -57,7 +57,7 @@ export function mountGate(root) {
 
   function updateHint() {
     llmHint.textContent = S.useLlm
-      ? 'Memo ditulis Claude. Bisa 20 sampai 60 detik.'
+      ? 'Memo ditulis LLM di server. Form sekitar 1 menit, dokumen 1 sampai 2 menit.'
       : 'Memo dari template, cepat. Mode dokumen tidak tersedia tanpa LLM.';
   }
   updateHint();
@@ -92,60 +92,68 @@ export function mountGate(root) {
   function renderForm() {
     if (!S.schema) return h('div', { class: 'muted' }, 'Memuat skema form...');
     const wrap = h('div');
+    const nOpt = S.schema.optional_features.length, nReq = TOTAL_FIELDS - nOpt;
     wrap.append(h('div', { class: 'row', style: 'margin-bottom:12px' },
       h('button', { class: 'btn sm', onclick: () => fillAll(SAMPLE_RISKY) }, 'Isi contoh berisiko'),
       h('button', { class: 'btn sm', onclick: () => fillAll(SAMPLE_SAFE) }, 'Isi contoh aman'),
       h('button', { class: 'btn sm', onclick: () => fillAll(typicalValues()) }, 'Nilai tipikal'),
-      h('span', { class: 'small muted' }, 'Ke-40 field wajib terisi kecuali 3 yang boleh kosong.')));
+      h('span', { class: 'small muted' }, `${nReq} field wajib, ${nOpt} opsional. Opsional boleh dikosongkan.`)));
     S.schema.groups.forEach((g, i) => {
       const grid = h('div', { class: 'fields' });
       g.fields.forEach((name) => grid.append(buildField(name)));
-      wrap.append(h('details', { class: 'grp', open: i < 2 }, h('summary', null, g.title, h('span', { class: 'cnt' }, `${g.fields.length} field`)), grid));
+      const opt = g.fields.filter((n) => !isRequired(n)).length;
+      wrap.append(h('details', { class: 'grp', open: i < 2 }, h('summary', null, g.title,
+        h('span', { class: 'cnt' }, `${g.fields.length} field${opt ? ` · ${opt} opsional` : ''}`)), grid));
     });
     return wrap;
   }
+  const metaOf = (name) => S.schema.numeric[name] || S.schema.ordinal[name] || S.schema.nominal[name];
+  const isRequired = (name) => metaOf(name).required !== false;
   function buildField(name) {
     const sc = S.schema;
     const id = 'f-' + name;
-    let ctl, meta, hint = null;
+    const req = isRequired(name);
+    const meta = metaOf(name);
+    let ctl, hint = null;
     if (sc.numeric[name]) {
-      meta = sc.numeric[name];
       ctl = h('input', { id, type: 'number', step: 'any', min: meta.min, max: meta.max, inputmode: 'decimal', value: S.values[name] ?? '' });
+      if (!req) ctl.placeholder = 'kosong: pakai nilai tipikal';
       hint = `Rentang ${fmtNum(meta.min)} sampai ${fmtNum(meta.max)}`;
       ctl.addEventListener('input', () => { S.values[name] = ctl.value === '' ? null : Number(ctl.value); markValid(); });
     } else {
-      meta = sc.ordinal[name] || sc.nominal[name];
       ctl = h('select', { id });
-      if (meta.nullable) ctl.append(h('option', { value: '' }, '(tidak disebutkan)'));
+      if (!req) ctl.append(h('option', { value: '' }, meta.nullable ? '(tidak disebutkan)' : '(kosong: pakai nilai tipikal)'));
+      else ctl.append(h('option', { value: '' }, 'Pilih...'));
       meta.levels.forEach((l) => ctl.append(h('option', { value: l }, l)));
       ctl.value = S.values[name] == null ? '' : S.values[name];
-      if (meta.nullable) hint = 'Boleh kosong';
-      ctl.addEventListener('change', () => { S.values[name] = ctl.value === '' ? null : ctl.value; });
+      ctl.addEventListener('change', () => { S.values[name] = ctl.value === '' ? null : ctl.value; markValid(); });
     }
+    if (req) { ctl.required = true; ctl.setAttribute('aria-required', 'true'); }
     fieldEls[name] = ctl;
-    return h('div', { class: 'field', dataset: { name } }, h('label', { for: id }, meta.label), ctl, hint ? h('div', { class: 'hint' }, hint) : null);
+    return h('div', { class: 'field', dataset: { name } },
+      h('label', { for: id }, meta.label, h('span', { class: 'req ' + (req ? 'must' : 'opt') }, req ? 'Wajib' : 'Opsional')),
+      ctl,
+      h('div', { class: 'hint' }, hint ? h('div', null, hint) : null, h('div', { class: 'src' }, `Sumber: ${meta.source}`)));
+  }
+  // nilai tidak valid: kosong pada field wajib, atau di luar rentang (field opsional boleh kosong)
+  function fieldProblem(name) {
+    const m = metaOf(name), v = S.values[name] ?? null, num = !!S.schema.numeric[name];
+    if (v == null || (num && Number.isNaN(v))) return isRequired(name) ? (num ? `${m.label}: isi angka ${fmtNum(m.min)} sampai ${fmtNum(m.max)}` : `${m.label}: pilih salah satu`) : null;
+    if (num && (v < m.min || v > m.max)) return `${m.label}: isi angka ${fmtNum(m.min)} sampai ${fmtNum(m.max)}`;
+    return null;
   }
   function markValid() {
     if (!S.schema) return;
-    for (const [k, m] of Object.entries(S.schema.numeric)) {
-      const f = fieldEls[k]?.closest('.field'); if (!f) continue;
-      const v = S.values[k];
-      f.classList.toggle('bad', v == null || isNaN(v) || v < m.min || v > m.max);
-    }
+    for (const name of Object.keys(fieldEls)) fieldEls[name].closest('.field')?.classList.toggle('bad', !!fieldProblem(name));
   }
   function collectForm() {
-    const out = {}; const bad = [];
-    for (const [k, m] of Object.entries(S.schema.numeric)) {
-      const v = S.values[k];
-      if (v == null || isNaN(v) || v < m.min || v > m.max) bad.push(`${m.label}: isi angka ${fmtNum(m.min)} sampai ${fmtNum(m.max)}`);
-      out[k] = v;
+    const out = {}; const bad = []; let first = null;
+    for (const g of S.schema.groups) for (const k of g.fields) {
+      out[k] = S.values[k] ?? null;
+      const msg = fieldProblem(k);
+      if (msg) { bad.push(msg); first = first || k; }
     }
-    for (const [k, m] of Object.entries({ ...S.schema.ordinal, ...S.schema.nominal })) {
-      const v = S.values[k] ?? null;
-      if (v == null && !m.nullable) bad.push(`${m.label}: pilih salah satu`);
-      out[k] = v;
-    }
-    return { out, bad };
+    return { out, bad, first };
   }
 
   // ---------- dokumen ----------
@@ -221,10 +229,14 @@ export function mountGate(root) {
     if (S.busy) return;
     let payload;
     if (S.mode === 'form') {
-      const { out, bad } = collectForm();
+      const { out, bad, first } = collectForm();
       if (bad.length) {
+        markValid();
         clear(resultBox).append(h('div', { class: 'alert err', role: 'alert' }, icon('alert'),
-          h('div', null, h('strong', null, 'Form belum lengkap'), h('ul', { class: 'plain', style: 'margin:4px 0 0;padding-left:18px' }, bad.map((b) => h('li', null, b))))));
+          h('div', null, h('strong', null, `Form belum lengkap: ${bad.length} field wajib perlu diperbaiki`), h('ul', { class: 'plain', style: 'margin:4px 0 0;padding-left:18px' }, bad.map((b) => h('li', null, b))))));
+        const el = fieldEls[first];
+        el.closest('details')?.setAttribute('open', '');
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true });
         return;
       }
       payload = { features: out, use_llm: S.useLlm };
@@ -245,7 +257,7 @@ export function mountGate(root) {
     } catch (err) {
       stopProgress();
       const extra = err.status === 503 ? h('div', { class: 'small', style: 'margin-top:6px' },
-        S.mode === 'doc' ? 'Mode dokumen butuh LLM. Gunakan mode form, atau aktifkan akses Claude API di server.' : 'Model production belum tersedia. Buka MLOps lalu jalankan pipeline.') : null;
+        S.mode === 'doc' ? 'Mode dokumen butuh LLM. Gunakan mode form, atau aktifkan LLM di server.' : 'Model production belum tersedia. Buka MLOps lalu jalankan pipeline.') : null;
       clear(resultBox).append(errorBox(err, extra));
     } finally { S.busy = false; submit.disabled = false; submit.textContent = 'Nilai proyek'; }
   }
@@ -260,7 +272,7 @@ export function mountGate(root) {
     ];
     const lis = steps.map((s) => h('li', null, h('span', { class: 'mk' }), s));
     const elapsed = h('span', { class: 'tnum' }, '0');
-    const note = h('p', { class: 'muted' }, llm ? 'Dengan LLM aktif, proses biasanya 20 sampai 60 detik. Mohon tunggu, halaman tidak perlu dimuat ulang.' : 'Tanpa LLM prosesnya beberapa detik.');
+    const note = h('p', { class: 'muted' }, llm ? 'Dengan LLM aktif, proses biasanya 1 sampai 2 menit. Mohon tunggu, halaman tidak perlu dimuat ulang.' : 'Tanpa LLM prosesnya beberapa detik.');
     clear(resultBox).append(h('div', { class: 'panel progress', role: 'status' },
       h('h2', null, 'Menilai proyek...'), h('p', null, 'Berjalan ', elapsed, ' detik. Tahap di bawah adalah perkiraan urutan di server.'), note,
       h('ul', { class: 'prog-steps' }, lis), h('div', { class: 'bar-indet' }, h('i'))));
@@ -297,17 +309,24 @@ export function mountGate(root) {
         h('div', { class: 'sub' }, `Keyakinan ${pct(p.confidence, 0)} · model ${p.model_version}`)),
       heavy ? h('div', { class: 'screening', role: 'alert' }, icon('warn'), 'Hanya cocok untuk penyaringan awal, bukan keputusan gate.') : null));
 
-    // kelengkapan data
+    // kelengkapan data (mode form dan dokumen)
     if (ex) {
+      const notStated = ex.not_stated_fields || [];
+      const isDoc = res.input_mode === 'text';
+      const notStatedEl = notStated.length ? h('p', { class: 'small', style: 'margin-top:8px' },
+        h('strong', null, `${notStated.length} data tidak disebutkan`),
+        ' (dibiarkan kosong, tidak diasumsikan; model membacanya sebagai "tidak disebutkan"): ', notStated.map(labelOf).join(', '), '.') : null;
       if (assumed.length === 0) {
-        out.append(h('div', { class: 'complete none' }, h('h3', null, icon('check'), `0 dari ${TOTAL_FIELDS} data diasumsikan. Seluruh atribut wajib disebut di dokumen.`)));
+        out.append(h('div', { class: 'complete none' },
+          h('h3', null, icon('check'), `0 dari ${TOTAL_FIELDS} data diasumsikan. ${isDoc ? 'Seluruh atribut wajib disebut di dokumen.' : 'Seluruh field terisi dari input.'}`), notStatedEl));
       } else {
         out.append(h('div', { class: 'complete' + (heavy ? ' heavy' : '') },
           h('h3', null, icon('warn'), `${assumed.length} dari ${TOTAL_FIELDS} data diasumsikan`),
           h('p', { class: 'small', style: 'margin-top:4px' }, heavy
             ? 'Terlalu banyak data tidak disebut di dokumen sehingga diisi nilai tipikal data training. Hasil ini hanya cocok untuk penyaringan awal, bukan keputusan gate. Lengkapi dokumen lalu nilai ulang.'
-            : 'Data berikut tidak disebut di dokumen dan diisi nilai tipikal data training. Lengkapi dokumen bila ingin hasil yang lebih dapat diandalkan.'),
-          h('div', { class: 'chips' }, assumed.map((f) => h('span', { class: 'chip' }, labelOf(f))))));
+            : isDoc ? 'Data berikut tidak disebut di dokumen dan diisi nilai tipikal data training. Lengkapi dokumen bila ingin hasil yang lebih dapat diandalkan.'
+              : 'Field opsional berikut dikosongkan dan diisi nilai tipikal data training. Isi bila datanya tersedia agar hasil lebih akurat.'),
+          h('div', { class: 'chips' }, assumed.map((f) => h('span', { class: 'chip' }, labelOf(f)))), notStatedEl));
       }
     }
 
@@ -428,11 +447,12 @@ export function mountGate(root) {
     clear(resultBox).append(h('div', { class: 'panel empty' },
       h('h2', null, 'Belum ada penilaian'),
       h('p', null, 'Isi atribut proyek, atau unggah dokumen marketing, lalu tekan Nilai proyek. Keputusan GO, GO Bersyarat atau NO-GO muncul di sini beserta alasannya.'),
-      h('ol', null, h('li', null, 'Form: 40 atribut proyek yang diketahui sebelum proyek berjalan.'), h('li', null, 'Dokumen: LLM mengekstrak atribut dari BoQ, KAK/TOR, atau proposal.'), h('li', null, 'Hasil memuat probabilitas ML dan DL, faktor risiko, serta memo mitigasi dengan sumber.'))));
+      h('ol', null, h('li', null, 'Form: 40 atribut proyek (32 wajib, 8 opsional) yang diketahui sebelum proyek berjalan.'), h('li', null, 'Dokumen: LLM mengekstrak atribut dari BoQ, KAK/TOR, atau proposal.'), h('li', null, 'Hasil memuat probabilitas ML dan DL, faktor risiko, serta memo mitigasi dengan sumber.'))));
   }
 }
 
-// contoh berisiko rendah (nilai dipilih tangan; diverifikasi terhadap model)
+// contoh berisiko rendah (nilai dipilih tangan; diverifikasi terhadap model). Tiga field opsional sengaja kosong;
+// keputusan tetap GO bila diisi nilai tipikal.
 const SAMPLE_SAFE = {
   Project_Type: 'IT', Team_Size: 8, Project_Budget_USD: 400000, Estimated_Timeline_Months: 8, Complexity_Score: 3.5,
   Stakeholder_Count: 5, Methodology_Used: 'Agile', Team_Experience_Level: 'Expert', Past_Similar_Projects: 12,
@@ -443,6 +463,6 @@ const SAMPLE_SAFE = {
   Cross_Functional_Dependencies: 1, Previous_Delivery_Success_Rate: 0.92, Project_Manager_Experience: 'Certified PM',
   Org_Process_Maturity: 'Optimizing', Data_Security_Requirements: 'Low', Key_Stakeholder_Availability: 'Excellent',
   Tech_Environment_Stability: 'Modern/Stable', Contract_Type: 'Time & Materials', Resource_Contention_Level: 'Low',
-  Industry_Volatility: 'Stable', Client_Experience_Level: 'Strategic', Change_Control_Maturity: 'Advanced',
-  Risk_Management_Maturity: 'Advanced', Team_Colocation: 'Fully Colocated', Documentation_Quality: 'Excellent', Project_Start_Month: 3, Seasonal_Risk_Factor: 1.0,
+  Industry_Volatility: null, Client_Experience_Level: 'Strategic', Change_Control_Maturity: 'Advanced',
+  Risk_Management_Maturity: null, Team_Colocation: 'Fully Colocated', Documentation_Quality: 'Excellent', Project_Start_Month: 3, Seasonal_Risk_Factor: null,
 };

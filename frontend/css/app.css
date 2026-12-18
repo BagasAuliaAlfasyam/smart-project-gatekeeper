@@ -138,6 +138,9 @@ details.grp .cnt { margin-left: auto; font-weight: 400; font-size: .8125rem; col
 .field input, .field select, textarea.paste { width: 100%; min-height: 38px; padding: 6px 10px; border: 1px solid #b9b3ab; border-radius: 5px; background: #fff; }
 .field input:hover, .field select:hover, textarea.paste:hover { border-color: #7d776f; }
 .field .hint { font-size: .75rem; color: var(--muted); margin-top: 2px; }
+.field label .req { font-size: .6875rem; font-weight: 600; margin-left: 8px; padding: 0 5px; border-radius: 3px; letter-spacing: .02em; vertical-align: 1px; color: var(--muted); border: 1px solid #c9c3bb; }
+.field label .req.must { color: var(--text); border-color: var(--text); }
+.field label .req.opt { font-weight: 400; }
 .field.bad input, .field.bad select { border-color: var(--nogo); background: var(--nogo-bg); }
 textarea.paste { min-height: 130px; font: .875rem/1.45 var(--mono); resize: vertical; }
 

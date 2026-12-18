@@ -75,7 +75,9 @@ def test_assess_form_mode_falls_back_to_template(client, project):
     res = client.post("/api/assess", json={"features": project, "use_llm": True})
     assert res.status_code == 200
     body = res.json()
-    assert body["input_mode"] == "form" and body["extraction"] is None
+    assert body["input_mode"] == "form"
+    assert body["extraction"]["assumed_fields"] == [] and body["extraction"]["project_name"] is None
+    assert body["extraction"]["not_stated_fields"] == [c for c in config.NULLABLE_ORDINALS if project[c] is None]
     assert body["features"]["Team_Size"] == 12 and body["features"]["Tech_Environment_Stability"] is None
     assert body["prediction"]["decision"] in {"GO", "GO_BERSYARAT", "NO_GO"}
     rec = body["recommendation"]
@@ -87,6 +89,63 @@ def test_assess_form_mode_falls_back_to_template(client, project):
         assert rec["report"]["gate_conditions"] == []
     else:
         assert rec["report"]["gate_conditions"]
+
+
+def test_meta_schema_required_and_source(client):
+    body = client.get("/api/meta/schema").json()
+    metas = {**body["numeric"], **body["ordinal"], **body["nominal"]}
+    assert set(metas) == set(config.RAW_FEATURES)
+    for col, m in metas.items():
+        assert m["source"] == config.FIELD_SOURCES[col] and isinstance(m["source"], str) and m["source"]
+        assert m["required"] is (col not in config.OPTIONAL_FEATURES)
+    assert body["optional_features"] == config.OPTIONAL_FEATURES and len(body["optional_features"]) == 8
+    assert sum(m["required"] for m in metas.values()) == 32
+    assert metas["Project_Budget_USD"]["source"] == "BoQ V1.2"
+
+
+def _required_only(project: dict) -> dict:
+    return {k: v for k, v in project.items() if k in config.REQUIRED_FEATURES}
+
+
+def test_assess_form_with_only_required_fields(client, project):
+    res = client.post("/api/assess", json={"features": _required_only(project), "use_llm": False})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["input_mode"] == "form"
+    ex = body["extraction"]
+    assert ex["assumed_fields"] == config.FILLABLE_OPTIONAL and ex["project_name"] is None
+    assert ex["not_stated_fields"] == config.NULLABLE_ORDINALS
+    for col in config.FILLABLE_OPTIONAL:                   # terisi nilai tipikal
+        assert body["features"][col] is not None
+    for col in config.NULLABLE_ORDINALS:                   # tetap kosong, bukan asumsi
+        assert body["features"][col] is None and col not in ex["assumed_fields"]
+    assert any("tipikal" in c and "Market_Volatility" in c for c in body["recommendation"]["report"]["caveats"])
+
+
+def test_assess_form_full_has_no_assumed(client, project):
+    full = {**project, "Tech_Environment_Stability": "Mixed", "Change_Control_Maturity": "Formal",
+            "Risk_Management_Maturity": "Formal"}
+    body = client.post("/api/assess", json={"features": full, "use_llm": False}).json()
+    assert body["extraction"] == {"assumed_fields": [], "not_stated_fields": [], "project_name": None}
+
+
+def test_assess_form_missing_required_returns_422_with_labels(client, project):
+    from app.ml.features import FEATURE_LABELS
+    feats = _required_only(project)
+    del feats["Team_Size"]
+    feats["Contract_Type"] = None                          # null pada field wajib dianggap kosong
+    res = client.post("/api/assess", json={"features": feats, "use_llm": False})
+    assert res.status_code == 422
+    msg = res.json()["detail"][0]["msg"]
+    assert "Data wajib belum diisi" in msg and "2 field" in msg
+    assert FEATURE_LABELS["Team_Size"] in msg and FEATURE_LABELS["Contract_Type"] in msg
+    for col in config.OPTIONAL_FEATURES:                   # opsional tidak pernah disebut sebagai kurang
+        assert FEATURE_LABELS[col] not in msg
+
+
+def test_assess_form_optional_still_validated_when_given(client, project):
+    bad = {**_required_only(project), "Market_Volatility": 3}
+    assert client.post("/api/assess", json={"features": bad, "use_llm": False}).status_code == 422
 
 
 def test_assess_requires_exactly_one_input(client, project):
