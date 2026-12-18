@@ -1,4 +1,6 @@
 // Alamat backend. Kosong = backend di origin yang sama (FastAPI menyajikan frontend).
-// Untuk frontend terpisah (mis. Vercel), isi dengan origin backend publik, contoh:
-// window.GATEKEEPER_API_ORIGIN = 'https://gatekeeper-api.example.com';
-window.GATEKEEPER_API_ORIGIN = '';
+// Saat frontend di-host terpisah (Vercel), panggil backend publik di pc-ai.
+// Origin frontend itu harus ada di CORS_ORIGINS pada .env backend.
+window.GATEKEEPER_API_ORIGIN = location.hostname.endsWith('.vercel.app')
+  ? 'https://pc-ai.taila59f00.ts.net'
+  : '';
