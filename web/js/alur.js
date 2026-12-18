@@ -2,6 +2,8 @@
 // Semua angka dibaca dari data/modelling.json (scripts/build_web_data.py, dari dataset dan model card v001).
 import { h, clear, icon, fmtNum, pct, CLASS_COLOR, CLASS_LABEL } from './util.js';
 import { loadEngine } from './engine.js';
+import { initConfig, getConfig, defaultConfig, updateConfig, resetConfig, isDefault, onConfig, describeChanges } from './config.js';
+import { SAMPLE_RISKY, SAMPLE_SAFE } from './gate.js';
 
 export const STEPS = [
   { id: 'eda', title: 'EDA', next: 'Preprocessing' },
@@ -286,16 +288,72 @@ function kv(rows) {
 }
 async function procBox(d) {
   const [eng, gen, idx] = await Promise.all([engine(), fetch('data/model/genai.json').then((r) => r.json()), fetch('demo/index.json').then((r) => r.json())]);
-  const recs = await Promise.all(idx.map(async (p) => {
+  initConfig(eng.defaults);
+  const demos = await Promise.all(idx.map(async (p) => {
     const j = await (await fetch(`data/demo/${p.id}.json`)).json();
-    return { title: p.title.split(' — ')[0], llm: String(j.llm_model || '').split('-').slice(0, 3).join('-'), at: j.recorded_at, s: j.elapsed_s, n: j.recommendation?.retrieved?.length };
+    return { id: p.id, title: p.title.split(' — ')[0], features: j.features, llm: String(j.llm_model || '').split('-').slice(0, 3).join('-'), at: j.recorded_at, s: j.elapsed_s, n: j.recommendation?.retrieved?.length };
   }));
   const F = eng.pre.f, L = eng.pre.labels || {}, ml = eng.ml.p, dl = eng.dl.p, ens = eng.ens.p, mod = d.modeling;
   const lab = (c) => L[c] || c.replaceAll('_', ' ');
   const tm = ens.card_metrics.test_metrics;
   const dec = ens.decision_labels;
+  const DEC_OPTS = [['GO', 'GO'], ['GO_BERSYARAT', 'GO Bersyarat'], ['NO_GO', 'NO-GO']];
   const lin = dl.layers.filter((l) => l.type === 'linear');
   const dlLayers = dl.layers.map((l) => (l.type === 'linear' ? `Linear ${l.W[0].length}→${l.W.length}` : l.type === 'batchnorm' ? 'BatchNorm' : 'ReLU')).join(' · ');
+  const set = (fn) => updateConfig(fn);
+
+  // ---- kontrol yang bisa diubah (berlaku langsung, tanpa training ulang) ----
+  function toggle(label, checked, onChange, disabled = false, hint = null) {
+    return h('label', { class: 'ctl ctl-switch' + (disabled ? ' off' : '') },
+      h('input', { type: 'checkbox', checked, disabled, onchange: (e) => onChange(e.target.checked) }),
+      h('span', { class: 'sw', 'aria-hidden': 'true' }),
+      h('span', { class: 'ctl-t' }, h('b', null, label), hint ? h('small', null, hint) : null));
+  }
+  function rangeCtl(label, value, min, max, step, fmt, onChange, disabled = false, hint = null) {
+    const out = h('output', { class: 'ctl-o tnum' }, fmt(value));
+    const inp = h('input', { type: 'range', min, max, step, value, disabled, 'aria-label': label,
+      oninput: (e) => { out.textContent = fmt(Number(e.target.value)); },
+      onchange: (e) => onChange(Number(e.target.value)) });
+    return h('div', { class: 'ctl ctl-range' + (disabled ? ' off' : '') },
+      h('span', { class: 'ctl-t' }, h('b', null, label), hint ? h('small', null, hint) : null), h('div', { class: 'ctl-rr' }, inp, out));
+  }
+  const f2 = (v) => Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const EDIT = {
+    pre: (c) => [
+      toggle('Isi isian opsional yang kosong dengan nilai tipikal', c.pre.fill_optional, (v) => set((x) => { x.pre.fill_optional = v; }), false,
+        `Bawaan: aktif. Bila dimatikan, ${F.fillable_optional.length} isian opsional yang kosong dibiarkan kosong lalu diisi oleh masing-masing model (median untuk ML, nilai isi untuk DL).`),
+    ],
+    ml: (c) => [
+      toggle('Pakai ML dalam ensemble', c.ml.enabled, (v) => set((x) => { x.ml.enabled = v; }), !c.dl.enabled,
+        !c.dl.enabled ? 'Tidak bisa dimatikan selama DL mati: minimal satu model harus aktif.' : 'Bila dimatikan, keputusan hanya memakai DL.'),
+    ],
+    dl: (c) => [
+      toggle('Pakai DL dalam ensemble', c.dl.enabled, (v) => set((x) => { x.dl.enabled = v; }), !c.ml.enabled,
+        !c.ml.enabled ? 'Tidak bisa dimatikan selama ML mati: minimal satu model harus aktif.' : 'Bila dimatikan, keputusan hanya memakai ML.'),
+    ],
+    ens: (c) => {
+      const both = c.ml.enabled && c.dl.enabled;
+      return [
+        rangeCtl('Bobot ML', c.ens.w_ml, 0, 1, 0.05, (v) => `ML ${f2(v)} · DL ${f2(1 - v)}`, (v) => set((x) => { x.ens.w_ml = Math.round(v * 100) / 100; }), !both,
+          both ? 'Probabilitas gabungan = bobot ML × ML + bobot DL × DL. Bawaan 0,50 · 0,50.' : `Satu model dimatikan, jadi bobotnya ${c.ml.enabled ? 'ML 1' : 'DL 1'}.`),
+        h('div', { class: 'ctl' }, h('span', { class: 'ctl-t' }, h('b', null, 'Keputusan per kelas risiko'), h('small', null, 'Kelas dengan probabilitas gabungan tertinggi dipetakan ke keputusan ini.')),
+          h('div', { class: 'decedit' }, ...ens.classes.map((cl) => h('div', { class: 'decrow' },
+            h('span', { class: 'cls' }, h('i', { style: `background:${CLASS_COLOR[cl]}` }), CLASS_LABEL[cl]),
+            seg(`Keputusan untuk ${CLASS_LABEL[cl]}`, DEC_OPTS, c.ens.decision_map[cl], (v) => set((x) => { x.ens.decision_map[cl] = v; })))))),
+        h('div', { class: 'ctl' }, h('span', { class: 'ctl-t' }, h('b', null, 'Kelas yang dihitung sebagai skor risiko'), h('small', null, 'Skor risiko = jumlah probabilitas kelas yang dicentang. Minimal satu kelas.')),
+          h('div', { class: 'chkrow' }, ...ens.classes.map((cl) => {
+            const on = c.ens.risk_classes.includes(cl);
+            return h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on, disabled: on && c.ens.risk_classes.length === 1,
+              onchange: (e) => set((x) => { x.ens.risk_classes = ens.classes.filter((k) => (k === cl ? e.target.checked : x.ens.risk_classes.includes(k))); }) }), CLASS_LABEL[cl]);
+          }))),
+        rangeCtl('Jumlah faktor penentu', c.ens.top_k, 1, 10, 1, (v) => `${v} faktor`, (v) => set((x) => { x.ens.top_k = v; }), false, 'Berapa faktor teratas yang ditampilkan di hasil penilaian.'),
+      ];
+    },
+    genai: () => [h('p', { class: 'small muted', style: 'margin:0' },
+      'Tidak bisa diubah di situs ini karena GenAI tidak berjalan di browser. Ubah backend/app/genai/config.py lalu jalankan backend lokal dengan LLM.')],
+  };
+
+  // ---- parameter tetap (berubah hanya lewat training ulang atau ekspor ulang) ----
   const P = {
     pre: {
       files: [
@@ -308,11 +366,9 @@ async function procBox(d) {
         ['Fitur hasil', `${F.column_order.length} kolom, urutan yang sama untuk ML dan DL`],
         ['Fitur turunan', F.engineered.map((e) => e.name.replaceAll('_', ' ')).join(' · ')],
         ['Indikator kosong', F.nullable_ordinals.map(lab).join(' · ')],
-        ['Isian opsional', `${F.nullable_ordinals.length + F.fillable_optional.length} (${F.nullable_ordinals.length} boleh kosong, ${F.fillable_optional.length} diisi nilai tipikal)`],
         ['Nilai tipikal', `median (numerik) dan modus (kategori) dari ${fmtNum(eng.pre.p.reference.n_rows)} proyek data latih`],
         ['Split data', `train ${fmtNum(ens.card_metrics.split_sizes.train)} · validasi ${fmtNum(ens.card_metrics.split_sizes.val)} · uji ${fmtNum(ens.card_metrics.split_sizes.test)}`],
       ],
-      note: 'Dipakai bersama oleh ML dan DL. Keluarannya 61 kolom angka; kolom yang kosong tetap NaN dan diisi oleh masing-masing model.',
     },
     ml: {
       files: [
@@ -329,7 +385,6 @@ async function procBox(d) {
         ['Bobot', `${ml.coef.length} kelas × ${ml.coef[0].length} fitur + ${ml.intercept.length} intercept, ${ml.precision}`],
         ['ROC AUC uji', f4(tm.ml.roc_auc_ovr)],
       ],
-      note: 'Mengisi kolom kosong dengan median data latih, menstandarkan, lalu menghitung probabilitas 4 kelas risiko.',
     },
     dl: {
       files: [
@@ -346,7 +401,6 @@ async function procBox(d) {
         ['Bobot', `${lin.reduce((a, l) => a + l.W.length * l.W[0].length + l.b.length, 0).toLocaleString('id-ID')} parameter linear, ${dl.precision}`],
         ['ROC AUC uji', f4(tm.dl.roc_auc_ovr)],
       ],
-      note: 'Dropout hanya aktif saat latih, jadi tidak ada di browser. BatchNorm memakai rata-rata dan varians hasil latih.',
     },
     ens: {
       files: [
@@ -355,13 +409,10 @@ async function procBox(d) {
         fileCol('Modul browser', 'js/model/ensemble.js', 'kelas Ensemble'),
       ],
       rows: [
-        ['Bobot', Object.entries(ens.weights).map(([k, v]) => `${k.toUpperCase()} ${n2(v)}`).join(' · ')],
-        ['Skor risiko', ens.risk_classes.map((c) => `P(${c})`).join(' + ')],
-        ['Keputusan', Object.entries(ens.decision_map).map(([c, v]) => `${CLASS_LABEL[c]} → ${dec[v] || v}`).join(' · ')],
-        ['Penjelasan', `occlusion pada ${ens.explain.perturbed_features.length} isian, ${ens.explain.top_k} faktor teratas ditampilkan`],
-        ['Metrik uji', `ROC AUC ${f4(tm.ensemble.roc_auc_ovr)} · F1 macro ${f4(tm.ensemble.f1_macro)}`],
+        ['Bawaan file', `bobot ML ${n2(ens.weights.ml)} · DL ${n2(ens.weights.dl)}; skor risiko ${ens.risk_classes.map((c) => `P(${c})`).join(' + ')}; ${ens.explain.top_k} faktor penentu`],
+        ['Penjelasan', `occlusion pada ${ens.explain.perturbed_features.length} isian: satu isian diganti nilai tipikal, lalu diukur perubahan skor risikonya`],
+        ['Metrik uji (bawaan)', `ROC AUC ${f4(tm.ensemble.roc_auc_ovr)} · F1 macro ${f4(tm.ensemble.f1_macro)}`],
       ],
-      note: 'Hanya menggabungkan keluaran ML dan DL. Mengubah bobot cukup di ensemble/config.py tanpa melatih ulang model.',
     },
     genai: {
       files: [
@@ -377,24 +428,75 @@ async function procBox(d) {
           h('ul', null, ...gen.knowledge_base.map((k) => h('li', null, k.title))))],
         ['Kurs ekstraksi', `1 USD = Rp ${fmtNum(gen.usd_idr_rate)}`],
         ['Batas pemakaian', `${gen.llm_max_calls_per_hour} panggilan LLM per jam, timeout ${gen.llm_timeout_s} detik`],
-        ['Rekaman', h('ul', { class: 'rec' }, ...recs.map((r) => h('li', null, `${r.title}: ${r.llm}, ${r.at}, ${fmtNum(r.s)} detik, ${r.n} potongan rujukan`)))],
+        ['Rekaman', h('ul', { class: 'rec' }, ...demos.map((r) => h('li', null, `${r.title}: ${r.llm}, ${r.at}, ${fmtNum(r.s)} detik, ${r.n} potongan rujukan`)))],
       ],
-      note: 'LLM tidak dijalankan di browser dan backend tidak dibuka ke internet. Situs ini menampilkan rekaman dari LLM lokal untuk tiga dokumen contoh.',
     },
   };
-  const body = h('div', { class: 'proc' });
-  const draw = (k) => {
-    const p = P[k];
-    clear(body).append(h('div', { class: 'proc-files' }, ...p.files), kv(p.rows), h('p', { class: 'small muted' }, p.note));
+
+  // ---- pratinjau dampak: 5 proyek contoh, bawaan vs konfigurasi sekarang ----
+  const samples = [
+    ...demos.map((r) => ({ name: `${r.title} (dokumen)`, features: r.features, form: false })),
+    { name: 'Contoh form: proyek berisiko', features: SAMPLE_RISKY, form: true },
+    { name: 'Contoh form: proyek aman', features: SAMPLE_SAFE, form: true },
+  ];
+  const decB = (v) => h('span', { class: 'badge ' + (v === 'GO' ? 'go' : v === 'NO_GO' ? 'nogo' : 'cond') }, dec[v] || v);
+  const score = (cfg, s) => {
+    eng.configure(cfg);
+    const feats = s.form ? eng.completeFeatures(s.features).features : s.features;
+    const p = eng.decide(feats);
+    return { decision: p.decision, risk: p.risk_score.ensemble };
   };
-  draw('ml');
+  const preview = h('div', { class: 'cfg-preview' });
+  function drawPreview() {
+    const base = defaultConfig(), cur = getConfig();
+    const rows = samples.map((s) => ({ s, a: score(base, s), b: score(cur, s) }));
+    eng.configure();
+    const changed = rows.filter((r) => r.a.decision !== r.b.decision).length;
+    clear(preview).append(
+      h('div', { class: 'cfg-ph' }, h('b', null, 'Dampak ke proyek contoh'),
+        h('span', { class: 'small muted' }, isDefault() ? 'Konfigurasi bawaan: kolom kanan sama dengan kiri.' : `${changed} dari ${rows.length} keputusan berubah.`)),
+      h('table', { class: 'cfg-tbl' },
+        h('thead', null, h('tr', null, h('th', null, 'Proyek'), h('th', null, 'Bawaan v001'), h('th', null, 'Konfigurasi ini'))),
+        h('tbody', null, ...rows.map(({ s, a, b }) => {
+          const dv = b.risk - a.risk;
+          return h('tr', { class: a.decision !== b.decision ? 'diff' : '' },
+            h('td', null, s.name),
+            h('td', null, decB(a.decision), h('span', { class: 'tnum sc' }, f2(a.risk))),
+            h('td', null, decB(b.decision), h('span', { class: 'tnum sc' }, f2(b.risk)),
+              Math.abs(dv) >= 0.005 ? h('span', { class: 'dv ' + (dv > 0 ? 'up' : 'down') }, `${dv > 0 ? '▲' : '▼'} ${f2(Math.abs(dv))}`) : null));
+        }))));
+  }
+
+  // ---- susunan panel ----
+  const status = h('div', { class: 'cfg-status' });
+  function drawStatus() {
+    const dflt = isDefault();
+    clear(status).append(...[
+      h('span', { class: 'cfg-v' + (dflt ? '' : ' changed') }, dflt ? 'Konfigurasi bawaan v001, sama dengan file config backend.'
+        : 'Diubah: ' + describeChanges(undefined, { ...CLASS_LABEL, ...dec }).join('; ') + '.'),
+      dflt ? null : h('button', { class: 'btn sm', onclick: () => resetConfig() }, 'Kembali ke bawaan')].filter(Boolean));
+  }
+  const body = h('div', { class: 'proc' });
+  let tab = 'ens';
+  const TAB_CFG = { pre: 'pre', ml: 'ml', dl: 'dl', ens: 'ens' };
+  const tabs = seg('Proses', [['pre', 'Preprocessing'], ['ml', 'ML'], ['dl', 'DL'], ['ens', 'Ensemble'], ['genai', 'GenAI']], tab, (k) => { tab = k; draw(); });
+  function draw() {
+    const p = P[tab], c = getConfig();
+    clear(body).append(
+      h('div', { class: 'proc-files' }, ...p.files),
+      h('section', { class: 'proc-edit' }, h('h3', null, 'Bisa diubah sekarang', h('span', null, 'berlaku langsung di browser, tanpa training ulang')), ...EDIT[tab](c)),
+      h('section', { class: 'proc-fixed' }, h('h3', null, 'Tetap', h('span', null, tab === 'genai' ? 'dibaca dari genai.json' : 'berubah hanya lewat training ulang atau ekspor ulang')), kv(p.rows)));
+    tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('changed', !!TAB_CFG[b.dataset.v] && !isDefault(TAB_CFG[b.dataset.v])));
+  }
+  const refresh = () => { draw(); drawStatus(); drawPreview(); };
+  onConfig(refresh);
+  refresh();
   return h('div', { class: 'stack' },
-    seg('Proses', [['pre', 'Preprocessing'], ['ml', 'ML'], ['dl', 'DL'], ['ens', 'Ensemble'], ['genai', 'GenAI']], 'ml', draw),
-    body,
-    h('p', { class: 'small proc-link' }, h('b', null, 'Penghubung: '),
-      h('code', null, 'mlops/training.py'), ' melatih semua proses, ',
-      h('code', null, 'ensemble/predictor.py'), ' menjalankan inferensi di server, ',
-      h('code', null, 'js/engine.js'), ' memuat keempat file di browser. Hasil browser sama dengan Python pada 320 proyek (300 data uji + 20 kasus isian kosong), selisih 0.'));
+    tabs, status, body, preview,
+    h('p', { class: 'small proc-link' }, h('b', null, 'Catatan: '),
+      'perubahan hanya berlaku di browser untuk sesi ini dan juga dipakai halaman Penilaian proyek. Halaman publik selalu memakai bawaan. Untuk mengubah permanen, ubah ',
+      h('code', null, 'config.py'), ' proses terkait lalu jalankan ', h('code', null, 'scripts/export_web_model.py'),
+      '. Dengan konfigurasi bawaan, hasil browser sama dengan Python pada 320 proyek, selisih 0.'));
 }
 
 function pageMod(d) {
@@ -409,7 +511,7 @@ function pageMod(d) {
   return [
     pageHead('ML dan DL dilatih terpisah, lalu digabung',
       'Dua model belajar dari 61 fitur yang sama. Ensemble merata-ratakan probabilitas keduanya, lalu kelas tertinggi dipetakan ke keputusan gate.'),
-    card('Konfigurasi per proses', 'backend, file parameter, dan modul browser masing-masing', procHolder),
+    card('Konfigurasi per proses', 'ubah nilainya, hasilnya langsung berubah', procHolder),
     h('div', { class: 'grid2' },
       card('ML: pemilihan algoritma', '5-fold CV',
         h('p', { class: 'small muted' }, mod.cv_metric + '.'),

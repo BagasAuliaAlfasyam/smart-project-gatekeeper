@@ -7,14 +7,18 @@ export class Ensemble {
     this.p = p;
     this.classes = p.classes;
     this.weights = p.weights;
-    this.riskIdx = p.risk_classes.map((c) => p.classes.indexOf(c));
+    this.decisionMap = p.decision_map;
+    this.topK = p.explain.top_k;
+    this.setRiskClasses(p.risk_classes);
   }
+
+  setRiskClasses(list) { this.riskClasses = list; this.riskIdx = list.map((c) => this.classes.indexOf(c)); }
 
   combine(ml, dl) { return ml.map((v, i) => this.weights.ml * v + this.weights.dl * dl[i]); }
   risk(p) { return this.riskIdx.reduce((s, i) => s + p[i], 0); }
   argmaxLabel(p) { return this.classes[p.indexOf(Math.max(...p))]; }
   probaObj(p) { return Object.fromEntries(this.classes.map((c, i) => [c, r4(p[i])])); }
-  decision(label) { return this.p.decision_map[label]; }
+  decision(label) { return this.decisionMap[label]; }
   decisionLabel(decision) { return this.p.decision_labels[decision]; }
 
   /** Occlusion: ganti satu atribut dengan nilai tipikal, ukur perubahan skor risiko ensemble.
@@ -37,6 +41,6 @@ export class Ensemble {
       });
     }
     drivers.sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact));
-    return drivers.slice(0, ex.top_k);
+    return drivers.slice(0, this.topK);
   }
 }

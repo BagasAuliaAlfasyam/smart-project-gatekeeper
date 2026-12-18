@@ -1,4 +1,5 @@
 import { api, loadDemoManifest, loadDemoFile } from './api.js';
+import { onConfig, isDefault, resetConfig, describeChanges } from './config.js';
 import { h, clear, icon, pct, fmtNum, DECISION, CLASS_LABEL, CLASS_COLOR, errorBox } from './util.js';
 
 const MAX_CHARS = 40000;
@@ -79,7 +80,7 @@ const DESC = {
 };
 
 // Contoh pengisian form (nilai mengikuti docs/api.md)
-const SAMPLE_RISKY = {
+export const SAMPLE_RISKY = {
   Project_Type: 'IT', Team_Size: 8, Project_Budget_USD: 400000, Estimated_Timeline_Months: 8, Complexity_Score: 6,
   Stakeholder_Count: 5, Methodology_Used: 'Agile', Team_Experience_Level: 'Senior', Past_Similar_Projects: 4,
   External_Dependencies_Count: 1, Requirement_Stability: 'Volatile', Vendor_Reliability_Score: 0.75,
@@ -111,8 +112,39 @@ export function mountGate(root) {
         h('li', null, 'Pengajuan ke klien'))),
   );
 
+  // Ringkasan konfigurasi inferensi (hanya dashboard teknis; halaman publik selalu memakai bawaan).
+  const cfgBar = h('section', { class: 'cfg-bar tech', 'aria-live': 'polite' });
+  root.append(cfgBar);
+  const CFG_LABELS = { ...CLASS_LABEL, GO: 'GO', GO_BERSYARAT: 'GO Bersyarat', NO_GO: 'NO-GO' };
+  function drawCfgBar() {
+    const dflt = isDefault();
+    clear(cfgBar).append(
+      h('span', { class: 'cfg-l' }, 'Konfigurasi inferensi'),
+      dflt ? h('span', { class: 'cfg-v' }, 'Bawaan v001, sama dengan file config backend')
+        : h('span', { class: 'cfg-v changed' }, 'Diubah: ' + describeChanges(undefined, CFG_LABELS).join('; ')),
+      h('span', { class: 'cfg-a' },
+        h('a', { class: 'btn sm', href: '#/modeling' }, 'Ubah konfigurasi'),
+        dflt ? null : h('button', { class: 'btn sm', onclick: () => resetConfig() }, 'Kembali ke bawaan')));
+  }
+  let hasResult = false, resultPub = null;
+  // Halaman publik dan dashboard teknis memakai tampilan yang sama. Saat berpindah, perkiraan dihitung ulang
+  // dengan konfigurasi halaman tujuan, dan hasil yang dibuat dengan konfigurasi kustom tidak ikut terbawa.
+  window.addEventListener('hashchange', () => {
+    const pub = document.body.classList.contains('public');
+    if (hasResult && resultPub !== pub && !isDefault()) showEmpty();
+    scheduleLive();
+  });
+  api.health().then(() => {
+    drawCfgBar();
+    onConfig(() => {
+      drawCfgBar(); scheduleLive();
+      if (hasResult && !resultBox.querySelector('.stale')) resultBox.prepend(h('div', { class: 'alert info stale tech', role: 'status' }, icon('info'),
+        h('span', null, 'Konfigurasi berubah setelah penilaian ini. Tekan Nilai proyek lagi untuk memakai konfigurasi baru.')));
+    });
+  });
+
   const liveBox = h('div', { class: 'live', 'aria-live': 'polite', hidden: true });
-  let liveT = 0, lastScore = null;
+  let liveT = 0, lastScore = null, livePub = null;
   const inputPanel = h('section', { class: 'panel input-panel', 'aria-label': 'Input penilaian' });
   const resultBox = h('section', { 'aria-label': 'Hasil penilaian', 'aria-live': 'polite' });
   root.append(h('div', { class: 'gate' }, inputPanel, resultBox));
@@ -280,6 +312,8 @@ export function mountGate(root) {
   function scheduleLive() { clearTimeout(liveT); liveT = setTimeout(updateLive, 120); }
   async function updateLive() {
     if (S.mode !== 'form' || !S.schema) { liveBox.hidden = true; return; }
+    const pub = document.body.classList.contains('public');
+    if (pub !== livePub) { lastScore = null; livePub = pub; }
     liveBox.hidden = false;
     const { out, bad } = collectForm();
     if (bad.length) {
@@ -509,6 +543,7 @@ export function mountGate(root) {
       const memoSlot = h('div');
       const res = { input_mode: isDoc ? 'text' : 'form', features, extraction, prediction };
       clear(area).append(...renderDecision(res, memoSlot));
+      hasResult = true; resultPub = document.body.classList.contains('public'); resultBox.querySelector('.stale')?.remove();
       resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
       memoSlot.append(h('div', { class: 'panel memo', role: 'status' }, h('div', { class: 'ph' }, 'Memo gate'),
         h('div', { class: 'memo-wait' }, h('strong', null, 'Memo gate sedang disusun…'),
@@ -661,6 +696,8 @@ export function mountGate(root) {
     box.append(h('div', { class: 'ph' }, 'Memo gate',
       h('span', { class: 'badge tech ' + (llm ? 'info' : 'neutral'), style: 'margin-left:6px' }, llm ? `Disusun LLM${rec.model ? ' · ' + rec.model : ''}` : 'Disusun dari template (tanpa LLM)')));
     const pb = h('div', { class: 'pb' });
+    if (rec.config_changed) pb.append(h('p', { class: 'alert info small', style: 'margin:0 0 12px' }, icon('info'),
+      h('span', null, 'Memo ini rekaman untuk konfigurasi bawaan. Keputusan di atas sudah memakai konfigurasi yang Anda ubah, jadi isi memo bisa berbeda dengannya.')));
     pb.append(h('h3', null, 'Ringkasan eksekutif'), h('p', { class: 'summary' }, r.executive_summary));
     if (r.gate_conditions?.length) pb.append(h('h3', null, 'Syarat gate'), h('ol', { class: 'cond-list' }, r.gate_conditions.map((c) => h('li', null, h('span', null, c)))));
     if (r.key_issues?.length) pb.append(h('h3', null, 'Isu utama'), h('div', null, r.key_issues.map((k) => h('div', { class: 'issue' }, h('b', null, k.issue), h('span', null, k.evidence)))));
@@ -699,6 +736,7 @@ export function mountGate(root) {
   }).catch((err) => { clear(body).append(errorBox(err)); });
 
   function showEmpty() {
+    hasResult = false;
     const tryRisky = () => { setMode('form'); fillAll(SAMPLE_RISKY); run(); };
     clear(resultBox).append(h('div', { class: 'panel empty empty-v2' },
       h('p', { class: 'eyebrow' }, 'Hasil penilaian'),
@@ -716,7 +754,7 @@ export function mountGate(root) {
 
 // contoh berisiko rendah (nilai dipilih tangan; diverifikasi terhadap model). Tiga field opsional sengaja kosong;
 // keputusan tetap GO bila diisi nilai tipikal.
-const SAMPLE_SAFE = {
+export const SAMPLE_SAFE = {
   Project_Type: 'IT', Team_Size: 8, Project_Budget_USD: 400000, Estimated_Timeline_Months: 8, Complexity_Score: 3.5,
   Stakeholder_Count: 5, Methodology_Used: 'Agile', Team_Experience_Level: 'Expert', Past_Similar_Projects: 12,
   External_Dependencies_Count: 1, Requirement_Stability: 'Stable', Vendor_Reliability_Score: 0.92,

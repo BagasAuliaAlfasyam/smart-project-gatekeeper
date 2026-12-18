@@ -2,13 +2,19 @@
 // Preprocessing, ML, DL, dan ensemble dihitung di browser oleh engine.js (modul per proses di js/model/). GenAI (ekstraksi dokumen dan memo)
 // memakai rekaman keluaran LLM lokal untuk 3 dokumen contoh (data/demo/<id>.json).
 import { loadEngine } from './engine.js';
+import { initConfig, activeConfig, isDefault } from './config.js';
 
 export class ApiError extends Error {
   constructor(message, status) { super(message); this.name = 'ApiError'; this.status = status; }
 }
 
 let enginePromise = null;
-const engine = () => (enginePromise ??= loadEngine('data/model'));
+// Setiap panggilan memakai konfigurasi aktif: bawaan di halaman publik, konfigurasi sesi di dashboard teknis.
+const engine = async () => {
+  const e = await (enginePromise ??= loadEngine('data/model'));
+  initConfig(e.defaults);
+  return e.configure(activeConfig());
+};
 const getJson = async (url) => { const r = await fetch(url); if (!r.ok) throw new ApiError(`Gagal memuat ${url}`, r.status); return r.json(); };
 
 let recordings = null;   // [{ id, rec, files: [{ name, text }] }]
@@ -55,7 +61,8 @@ export const api = {
       throw unavailable('Butuh LLM yang berjalan di server lokal',
         'Memo rekomendasi lengkap tersedia untuk dokumen contoh di tab Dari dokumen. Untuk isian form, keputusan, skor risiko, dan penyebab utama di atas sudah dapat dipakai sebagai bahan pembahasan.');
     }
-    return { ...hit.rec.recommendation, model: `${hit.rec.llm_model} (rekaman ${hit.rec.recorded_at})` };
+    const custom = !document.body.classList.contains('public') && !isDefault();
+    return { ...hit.rec.recommendation, model: `${hit.rec.llm_model} (rekaman ${hit.rec.recorded_at})`, config_changed: custom };
   },
 };
 

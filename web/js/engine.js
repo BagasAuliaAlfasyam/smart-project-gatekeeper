@@ -11,6 +11,7 @@ import { Preprocessor } from './model/preprocessing.js';
 import { MLModel } from './model/ml.js';
 import { DLModel } from './model/dl.js';
 import { Ensemble } from './model/ensemble.js';
+import { defaultsFrom } from './config.js';
 
 export const PARTS = ['preprocessing', 'ml', 'dl', 'ensemble'];
 
@@ -31,6 +32,18 @@ class Engine {
     this.version = parts.ensemble.model_version;
     this.classes = this.ens.classes;
     this.f = this.pre.f;
+    this.defaults = defaultsFrom(parts);
+  }
+
+  /** Terapkan konfigurasi inferensi (lihat config.js). Tanpa argumen: kembali ke bawaan file JSON. */
+  configure(cfg = this.defaults) {
+    this.pre.fillOptional = cfg.pre.fill_optional;
+    const wml = !cfg.ml.enabled ? 0 : (!cfg.dl.enabled ? 1 : cfg.ens.w_ml);
+    this.ens.weights = { ml: wml, dl: 1 - wml };
+    this.ens.decisionMap = cfg.ens.decision_map;
+    this.ens.setRiskClasses(cfg.ens.risk_classes);
+    this.ens.topK = cfg.ens.top_k;
+    return this;
   }
 
   buildFeatures(rec) { return this.pre.buildFeatures(rec); }

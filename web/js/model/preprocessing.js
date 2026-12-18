@@ -10,6 +10,7 @@ export class Preprocessor {
     this.typical = p.typical;
     this.labels = p.feature_labels;
     this.missingLabel = p.missing_label;
+    this.fillOptional = true;   // dapat diubah lewat konfigurasi
     this.ordinalCode = Object.fromEntries(Object.entries(this.f.ordinal)
       .map(([col, levels]) => [col, Object.fromEntries(levels.map((l, i) => [l, i]))]));
   }
@@ -43,7 +44,8 @@ export class Preprocessor {
     const filled = { ...features };
     const assumed = [];
     for (const col of this.f.fillable_optional) {
-      if (isMissing(filled[col])) { filled[col] = this.typical[col]; assumed.push(col); }
+      if (!isMissing(filled[col])) continue;
+      if (this.fillOptional) { filled[col] = this.typical[col]; assumed.push(col); } else filled[col] = null;
     }
     for (const col of this.f.nullable_ordinals) if (isMissing(filled[col])) filled[col] = null;
     const notStated = this.f.nullable_ordinals.filter((c) => filled[c] === null);
