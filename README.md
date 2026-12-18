@@ -1,0 +1,128 @@
+---
+title: Smart Project Gatekeeper
+emoji: 🛡️
+colorFrom: red
+colorTo: gray
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
+# Smart Project Gatekeeper & Loss Prevention System
+
+Sistem penilai risiko proyek sebelum proyek dilepas ke delivery. Sistem ini memadukan **ML + DL + GenAI + MLOps Level 1** dalam satu aplikasi, bukan tiga proyek terpisah.
+
+Gate berada di **"Review oleh Chief"** pada tahap **RFP** (Bispro SDLC v3.1, 1.2.2), setelah BoQ V1.2, Proposal Teknis, Struktur Organisasi, dan Timeline selesai, dan sebelum proposal dikirim ke klien. Ini titik terakhir sebelum perusahaan terikat komitmen. Sistem mendukung titik keputusan yang sudah ada dan tidak menambah langkah baru di Bispro.
+
+Hasil asesmen:
+
+| Kelas risiko | Keputusan gate |
+|---|---|
+| Low | GO |
+| Medium | GO Bersyarat |
+| High, Critical | NO-GO |
+
+Setiap keputusan disertai probabilitas model, faktor pendorong risiko, memo gate, dan syarat yang harus dipenuhi.
+
+## Komponen
+
+- **ML:** model klasik (algoritma terbaik dipilih lewat cross-validation; pada run saat ini `logistic_regression`) memprediksi kelas risiko dari atribut proyek yang sudah diketahui saat gate.
+- **DL:** MLP PyTorch (64-32, dropout 0,2) sebagai model pembanding; hasilnya digabung dengan ML menjadi ensemble.
+- **GenAI (Claude API):** mengekstrak atribut dari dokumen marketing (BOQ, Berita Acara, KAK/TOR, kontrak, proposal) dan menyusun memo gate berbasis RAG yang mengutip knowledge base. Keputusan gate tetap berasal dari model, bukan dari LLM.
+- **MLOps Level 1 (tanpa MLflow):** pipeline retraining otomatis, validasi data, model validation gate, model registry berbasis file, metadata store (SQLite), dan monitoring drift (PSI).
+
+Tanpa `ANTHROPIC_API_KEY`, aplikasi tetap jalan: mode form memakai memo template, tetapi mode dokumen (ekstraksi) tidak tersedia.
+
+## Metrik model (v001, data uji 835 proyek)
+
+Dibaca dari `artifacts/registry/models/v001/model_card.json`:
+
+| Model | ROC-AUC (OvR) | F1 macro | Akurasi |
+|---|---|---|---|
+| Baseline (kelas mayoritas) | 0,5000 | 0,1312 | 0,3557 |
+| ML (logistic regression) | 0,8806 | 0,6351 | 0,6299 |
+| DL (MLP) | 0,8725 | 0,5990 | 0,5952 |
+| **Ensemble** | **0,8807** | **0,6491** | **0,6443** |
+
+Model v001 lolos validation gate (ROC-AUC >= 0,80 dan F1 macro >= 0,55). Angka ini berlaku untuk data simulasi (lihat bagian Sumber data) dan akan sedikit berbeda jika model dilatih ulang.
+
+## Struktur folder
+
+```
+backend/
+  app/
+    api/        endpoint FastAPI (/api/...)
+    services/   use case: asesmen, MLOps, monitoring, batas panggilan LLM
+    ml/         fitur, training ML, model DL (PyTorch), evaluasi, validasi data
+    genai/      klien Claude, ekstraktor dokumen, retriever RAG, pembuat memo gate
+    mlops/      pipeline, registry, metadata store, serving, monitoring drift, trigger
+    core/       konfigurasi terpusat (path, skema data, ambang batas, env var)
+  scripts/      run_pipeline.py (training dari command line)
+  tests/        pytest
+frontend/       UI statis (HTML/CSS/JS), disajikan FastAPI di /
+knowledge_base/ dokumen sumber RAG
+data/raw/       dataset mentah
+data/incoming/  batch data berlabel baru (memicu retraining)
+artifacts/      model registry + metadata (hasil generate, tidak di-commit)
+docs/api.md     referensi API
+```
+
+Referensi API lengkap: [docs/api.md](docs/api.md). Konteks produk: [PRODUCT.md](PRODUCT.md).
+
+## Menjalankan lokal
+
+Butuh Python 3.12+ (dikembangkan dengan 3.14).
+
+```bash
+cp .env.example .env     # isi ANTHROPIC_API_KEY jika ingin GenAI aktif
+make install             # buat .venv dan pasang dependensi
+make train               # latih model v001 (sekitar 1-2 menit di CPU)
+make run                 # http://localhost:8000
+make test                # jalankan pytest
+```
+
+Jika `make train` dilewati, model dilatih otomatis di latar belakang saat server pertama kali start.
+
+### Variabel lingkungan
+
+| Variabel | Default | Fungsi |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | (kosong) | Kunci Claude API untuk GenAI |
+| `LLM_ENABLED` | `true` | `false` memaksa memo template dan menonaktifkan mode dokumen |
+| `LLM_MODEL` | `claude-opus-5-5` | Model Claude yang dipakai |
+| `LLM_MAX_CALLS_PER_HOUR` | `60` | Batas panggilan LLM per jam untuk seluruh pengguna (0 = tanpa batas). Jika habis, memo memakai template dan mode dokumen mengembalikan HTTP 429 |
+| `AUTO_RETRAIN_ON_DRIFT` | `false` | Retraining otomatis saat drift terdeteksi |
+| `RETRAIN_INTERVAL_HOURS` | `0` | Interval retraining terjadwal (0 = mati) |
+| `USD_IDR_RATE` | `16000` | Kurs konversi nilai Rupiah ke USD pada ekstraksi dokumen |
+| `PORT` | `7860` | Port server di dalam container |
+
+## Deploy
+
+Satu `Dockerfile` di root repo menjalankan semuanya dalam satu container (FastAPI + frontend). Model dilatih saat build, jadi container langsung siap tanpa training saat cold start. Container berjalan sebagai user non-root (uid 1000) dan mendengarkan `$PORT` (default 7860).
+
+Uji lokal dengan Docker:
+
+```bash
+docker build -t gatekeeper .
+docker run --rm -p 7860:7860 -e LLM_ENABLED=false gatekeeper
+# tambahkan -e ANTHROPIC_API_KEY=... untuk mengaktifkan GenAI
+```
+
+### Hugging Face Spaces (target utama)
+
+1. Buat akun di huggingface.co, lalu buat Space baru dengan SDK **Docker** (hardware: CPU basic gratis).
+2. Tambahkan secret `ANTHROPIC_API_KEY` di Settings > Variables and secrets > New secret. Opsional: variabel `LLM_MAX_CALLS_PER_HOUR`.
+3. Push repo ini ke Space (remote `https://huggingface.co/spaces/<user>/<nama-space>`). Header YAML di atas README ini yang dibaca Hugging Face.
+4. Tunggu build selesai (pemasangan dependensi dan training model, beberapa menit). Aplikasi tersedia di `https://<user>-<nama-space>.hf.space`.
+
+Jangan memasukkan API key atau file `.env` ke repo atau image.
+
+### Render, Railway, atau VPS
+
+Dockerfile yang sama bisa dipakai. Pada Render/Railway pilih deploy dari Dockerfile dan isi `ANTHROPIC_API_KEY` di environment variables; platform mengatur `PORT` sendiri. Pada VPS jalankan `docker run -d -p 80:7860 -e ANTHROPIC_API_KEY=... gatekeeper`.
+
+Catatan: sistem file container bersifat sementara. Model baru hasil retraining, riwayat prediksi, dan data unggahan hilang saat container dibuat ulang; model v001 dari build tetap menjadi titik awal. Untuk menyimpannya, pasang volume pada `/app/artifacts` dan `/app/data/incoming` (di Hugging Face Spaces perlu persistent storage).
+
+## Sumber data
+
+Model dilatih dari dataset Kaggle **"Project management Risk Raw"** (4.000 proyek, lisensi CDLA-Permissive-1.0). Dataset ini **data simulasi, BUKAN data proyek riil Neuronworks**. Hasil model tidak boleh dianggap sebagai validasi terhadap proyek Neuronworks sebenarnya. Hanya fitur yang sudah diketahui saat gate yang dipakai; atribut yang baru muncul saat proyek berjalan sengaja dikeluarkan. Knowledge base RAG berisi draf praktik baik umum, bukan SOP resmi Neuronworks. Langkah berikutnya adalah retraining dengan data proyek riil Neuronworks.

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Project Gatekeeper - Neuronworks</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-in">
+      <img class="logo" src="assets/brand/neuronworks-logo.webp" alt="Neuronworks" width="120" height="27">
+      <div class="appname"><b>Smart Project Gatekeeper</b>Loss Prevention System</div>
+      <nav class="nav" aria-label="Menu utama">
+        <a href="#/gate" data-route="gate">Penilaian Gate</a>
+        <a href="#/mlops" data-route="mlops">MLOps</a>
+        <a href="#/monitoring" data-route="monitoring">Monitoring</a>
+      </nav>
+      <div class="health" id="health" aria-live="polite"></div>
+    </div>
+  </header>
+  <main id="view" tabindex="-1"></main>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

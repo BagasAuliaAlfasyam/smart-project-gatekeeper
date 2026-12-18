@@ -1,0 +1,9 @@
+.venv/
+artifacts/
+data/incoming/*.csv
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+deliverables/
+PRODUCT.internal.md

@@ -1,0 +1,9 @@
+.venv
+artifacts
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.env
+data/incoming/*.csv
+notebooks
+.git

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "go",
+    "title": "Proyek A — Portal Layanan Terpadu (contoh GO)",
+    "expected_decision": "GO",
+    "description": "Portal layanan publik terpadu untuk pemerintah daerah fiktif. Risiko rendah: tim senior, PM senior, requirement cukup stabil, teknologi dikuasai tim.",
+    "files": [
+      "tor.md",
+      "brd.md",
+      "boq_v1_2.md",
+      "effort_estimation.md",
+      "assessment_matriks.md",
+      "ba_rapat_penjelasan.md"
+    ]
+  },
+  {
+    "id": "bersyarat",
+    "title": "Proyek B — Platform Pembayaran Merchant (contoh GO Bersyarat)",
+    "expected_decision": "GO_BERSYARAT",
+    "description": "Platform pembayaran dan settlement merchant dengan integrasi kompleks dan teknologi baru bagi tim. Risiko menengah: layak jalan dengan syarat mitigasi.",
+    "files": [
+      "tor.md",
+      "brd.md",
+      "boq_v1_2.md",
+      "effort_estimation.md",
+      "assessment_matriks.md",
+      "ba_rapat_penjelasan.md"
+    ]
+  },
+  {
+    "id": "nogo",
+    "title": "Proyek C — Platform Omnichannel Ritel (contoh NO-GO)",
+    "expected_decision": "NO_GO",
+    "description": "Platform omnichannel ritel dengan kontrak harga tetap, tim junior tanpa pengalaman proyek serupa, dokumentasi buruk, dan rekam jejak delivery lemah. Risiko tinggi: direkomendasikan NO-GO.",
+    "files": [
+      "tor.md",
+      "brd.md",
+      "boq_v1_2.md",
+      "effort_estimation.md",
+      "assessment_matriks.md",
+      "ba_rapat_penjelasan.md"
+    ]
+  }
+]
