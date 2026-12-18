@@ -146,7 +146,7 @@ a.pf-p:hover { text-decoration-color: currentColor; }
 
 /* konfigurasi yang bisa diubah */
 .proc-edit, .proc-fixed { display: flex; flex-direction: column; gap: 14px; }
-.proc-edit { border: 1px solid var(--line); border-left: 3px solid var(--ink); border-radius: var(--r); padding: 14px 16px; background: #fff; }
+.proc-edit { border: 1px solid #cfc9c2; border-radius: var(--r); padding: 14px 16px; background: #fff; box-shadow: var(--sh); }
 .proc-edit h3, .proc-fixed h3 { margin: 0; font-size: .875rem; font-weight: 650; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .proc-edit h3 span, .proc-fixed h3 span { font-weight: 400; font-size: .8125rem; color: var(--muted); }
 .ctl { display: flex; flex-direction: column; gap: 8px; }
@@ -190,7 +190,7 @@ a.pf-p:hover { text-decoration-color: currentColor; }
 .cfg-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 18px; margin-bottom: 16px; font-size: .875rem; }
 .cfg-bar .cfg-l { font-weight: 650; }
 .cfg-bar .cfg-a { margin-left: auto; display: flex; gap: 8px; }
-.cfg-bar:has(.cfg-v.changed) { border-left: 3px solid var(--brand); }
+.cfg-bar .cfg-v.changed::before, .cfg-status .cfg-v.changed::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); margin-right: 8px; vertical-align: 1px; }
 
 /* confusion matrix */
 table.cm th.corner { font-size: .75rem; font-weight: 500; color: var(--muted); background: none; }
