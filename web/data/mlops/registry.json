@@ -1,0 +1,1 @@
+{"production":"v001","versions":[{"version":"v001","created_at":"2026-12-18T13:03:24+00:00","run_id":1,"ml_algorithm":"logistic_regression","test_roc_auc_ovr":0.8807,"test_f1_macro":0.6491,"status":"production","origin":"python","promoted_at":"2026-12-18T13:24:14+00:00"}],"history":[{"ts":"2026-12-18T13:03:24+00:00","from":null,"to":"v001","reason":"pipeline Python (awal)"}]}

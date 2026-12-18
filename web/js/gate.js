@@ -1,6 +1,7 @@
 import { api, loadDemoManifest, loadDemoFile } from './api.js';
 import { onConfig, inferenceIsDefault, resetConfig, describeChanges, activeProfile, isDirty, offlineChanges, getConfig, PROCESSES, DEFAULT_ID } from './config.js';
 import { h, clear, icon, pct, fmtNum, DECISION, CLASS_LABEL, CLASS_COLOR, errorBox } from './util.js';
+import { productionVersion, onChange as onRegistry } from './mlops/service.js';
 
 const MAX_CHARS = 40000;
 const MANY_ASSUMED = 10;
@@ -120,10 +121,13 @@ export function mountGate(root) {
     const dflt = inferenceIsDefault(), prof = activeProfile(), dirty = isDirty();
     const nOff = offlineChanges().length;
     const atBase = prof.id === DEFAULT_ID && !dirty;
+    const model = h('span', { class: 'cfg-m' });
+    productionVersion().then((v) => { model.textContent = `Model ${v}`; }, () => { model.textContent = 'Model v001'; });
     clear(cfgBar).append(
       h('span', { class: 'cfg-l' }, 'Profil konfigurasi'),
       h('span', { class: 'cfg-p' }, prof.name, dirty ? h('small', null, 'belum disimpan') : null),
-      dflt ? h('span', { class: 'cfg-v' }, `Inferensi sama dengan bawaan v001${nOff ? `; ${nOff} parameter training/backend diubah, tidak memengaruhi hasil di sini` : ''}`)
+      model,
+      dflt ? h('span', { class: 'cfg-v' }, `Parameter inferensi bawaan${nOff ? `; ${nOff} parameter training/MLOps diubah, berlaku saat retraining berikutnya` : ''}`)
         : h('span', { class: 'cfg-v changed' }, 'Diubah: ' + describeChanges(undefined, CFG_LABELS).join('; ')),
       h('span', { class: 'cfg-a' },
         h('a', { class: 'btn sm', href: '#/modeling' }, 'Ubah konfigurasi'),
@@ -142,6 +146,7 @@ export function mountGate(root) {
   let lastInf = null;
   api.health().then(() => {
     drawCfgBar(); lastInf = infKey();
+    onRegistry((w) => { if (w === 'registry') drawCfgBar(); });
     onConfig(() => {
       drawCfgBar();
       const k = infKey();
@@ -549,6 +554,7 @@ export function mountGate(root) {
       // ensemble: server menghitung ulang ML + DL dari fitur lalu memutuskan
       const prediction = await tracker.run('ens', () => api.ensembleDecide(features),
         (p) => `${DECISION[p.decision].label} · skor risiko ${fmt2(p.risk_score.ensemble)} · ML dan DL ${p.models_agree ? 'sepakat' : 'berbeda pendapat'}`);
+      api.logAssessment(features, prediction);
       const memoSlot = h('div');
       const res = { input_mode: isDoc ? 'text' : 'form', features, extraction, prediction };
       clear(area).append(...renderDecision(res, memoSlot));
@@ -705,8 +711,8 @@ export function mountGate(root) {
     box.append(h('div', { class: 'ph' }, 'Memo gate',
       h('span', { class: 'badge tech ' + (llm ? 'info' : 'neutral'), style: 'margin-left:6px' }, llm ? `Disusun LLM${rec.model ? ' · ' + rec.model : ''}` : 'Disusun dari template (tanpa LLM)')));
     const pb = h('div', { class: 'pb' });
-    if (rec.config_changed) pb.append(h('p', { class: 'alert info small', style: 'margin:0 0 12px' }, icon('info'),
-      h('span', null, 'Memo ini rekaman untuk konfigurasi bawaan. Keputusan di atas sudah memakai konfigurasi yang Anda ubah, jadi isi memo bisa berbeda dengannya.')));
+    if (rec.config_changed || rec.model_changed) pb.append(h('p', { class: 'alert info small', style: 'margin:0 0 12px' }, icon('info'),
+      h('span', null, `Memo ini rekaman untuk model v001 dengan konfigurasi bawaan. Keputusan di atas memakai ${[rec.model_changed ? `model ${rec.model_changed}` : null, rec.config_changed ? 'konfigurasi yang Anda ubah' : null].filter(Boolean).join(' dan ')}, jadi isi memo bisa berbeda dengannya.`)));
     pb.append(h('h3', null, 'Ringkasan eksekutif'), h('p', { class: 'summary' }, r.executive_summary));
     if (r.gate_conditions?.length) pb.append(h('h3', null, 'Syarat gate'), h('ol', { class: 'cond-list' }, r.gate_conditions.map((c) => h('li', null, h('span', null, c)))));
     if (r.key_issues?.length) pb.append(h('h3', null, 'Isu utama'), h('div', null, r.key_issues.map((k) => h('div', { class: 'issue' }, h('b', null, k.issue), h('span', null, k.evidence)))));

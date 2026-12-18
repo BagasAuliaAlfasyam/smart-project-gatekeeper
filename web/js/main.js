@@ -3,10 +3,13 @@ import { h, clear, icon } from './util.js';
 import { mountGate } from './gate.js';
 import { STEPS, mountStep } from './alur.js';
 import { mountLanding, mountLogin, isAuthed, signOut } from './landing.js';
+import { MLOPS_STEPS, mountMlops } from './mlops_pages.js';
+import { onChange as onMlops, models as mlopsModels } from './mlops/service.js';
 
 const PUBLIC = new Set(['beranda', 'coba', 'masuk']);
-const PRIVATE = new Set([...STEPS.map((s) => s.id), 'inferensi']);
-const TITLES = { ...Object.fromEntries(STEPS.map((s) => [s.id, s.title])), inferensi: 'Penilaian proyek', beranda: 'Beranda', coba: 'Coba gratis', masuk: 'Masuk' };
+const MLOPS = new Set(MLOPS_STEPS.map((s) => s.id));
+const PRIVATE = new Set([...STEPS.map((s) => s.id), 'inferensi', ...MLOPS]);
+const TITLES = { ...Object.fromEntries([...STEPS, ...MLOPS_STEPS].map((s) => [s.id, s.title])), inferensi: 'Penilaian proyek', beranda: 'Beranda', coba: 'Coba gratis', masuk: 'Masuk' };
 const ALIAS = { '': 'beranda', alur: 'eda' };
 
 const view = document.getElementById('view');
@@ -74,13 +77,15 @@ function render() {
     if (r === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     a.classList.toggle('done', seen.has(r) && r !== key);
   });
-  clear(crumbs).append(h('span', { class: 'muted' }, idx >= 0 ? 'Alur modelling' : 'Inferensi'), icon('arrowR'), h('b', null, TITLES[key]));
+  clear(crumbs).append(h('span', { class: 'muted' }, idx >= 0 ? 'Alur modelling' : MLOPS.has(key) ? 'MLOps' : 'Inferensi'), icon('arrowR'), h('b', null, TITLES[key]));
   clear(progress);
   if (idx >= 0) {
     progress.append(h('span', { class: 'ptxt' }, `Langkah ${idx + 1} dari ${STEPS.length}`),
       h('span', { class: 'pseg' }, ...STEPS.map((s, i) => h('i', { class: i < idx ? 'past' : (i === idx ? 'now' : '') }))));
   }
-  if (key === 'inferensi') show('gate', mountGate); else show(key, (el) => mountStep(key, el));
+  if (key === 'inferensi') show('gate', mountGate);
+  else if (MLOPS.has(key)) show(key, (el) => mountMlops(key, el));
+  else show(key, (el) => mountStep(key, el));
   window.scrollTo(0, 0);
 }
 
@@ -95,6 +100,18 @@ document.addEventListener('keydown', (e) => {
   if (next >= 0 && next < STEPS.length) location.hash = `#/${STEPS[next].id}`;
   else if (next === STEPS.length) location.hash = '#/inferensi';
 });
+
+// Versi model production di sidebar (registry MLOps di browser ini).
+async function showModel() {
+  try {
+    const m = await mlopsModels();
+    const v = m.versions.find((x) => x.version === m.production);
+    document.getElementById('side-model').textContent = `Production ${m.production} · ${v?.origin === 'browser' ? 'dilatih di browser ini' : 'pipeline Python'}`;
+    document.getElementById('side-inf').textContent = `Memakai model ${m.production}`;
+  } catch { /* IndexedDB tidak tersedia: tetap v001 */ }
+}
+onMlops((w) => { if (w === 'registry') showModel(); });
+showModel();
 
 window.addEventListener('hashchange', render);
 if (location.hash === '#/alur') history.replaceState(null, '', '#/eda');

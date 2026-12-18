@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Smart Project Gatekeeper - Neuronworks</title>
-  <meta name="description" content="Gate risiko proyek: alur modelling (EDA, preprocessing, modeling, evaluasi) dan inferensi ML + DL di browser, dengan memo GenAI rekaman LLM lokal.">
+  <meta name="description" content="Gate risiko proyek: alur modelling (EDA, preprocessing, modeling, evaluasi), inferensi ML + DL, dan MLOps (data baru, retraining, registry, monitoring) di browser, dengan memo GenAI rekaman LLM lokal.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/web.css">
@@ -37,13 +37,20 @@
         </ol>
         <div class="side-group" id="grp-inf">Inferensi</div>
         <ol class="side-steps" aria-labelledby="grp-inf">
-          <li><a href="#/inferensi" data-route="inferensi"><span class="no">5</span><span class="t"><b>Penilaian proyek</b><small>Coba model v001</small></span></a></li>
+          <li><a href="#/inferensi" data-route="inferensi"><span class="no">5</span><span class="t"><b>Penilaian proyek</b><small id="side-inf">Model production</small></span></a></li>
+        </ol>
+        <div class="side-group" id="grp-mlops">MLOps</div>
+        <ol class="side-steps" aria-labelledby="grp-mlops">
+          <li><a href="#/data-baru" data-route="data-baru"><span class="no">6</span><span class="t"><b>Data baru</b><small>Unggah dan validasi batch</small></span></a></li>
+          <li><a href="#/retraining" data-route="retraining"><span class="no">7</span><span class="t"><b>Retraining</b><small>Pipeline tujuh tahap</small></span></a></li>
+          <li><a href="#/registry" data-route="registry"><span class="no">8</span><span class="t"><b>Registry model</b><small>Versi, promosi, rollback</small></span></a></li>
+          <li><a href="#/monitoring" data-route="monitoring"><span class="no">9</span><span class="t"><b>Monitoring</b><small>Drift dan log prediksi</small></span></a></li>
         </ol>
       </nav>
       <div class="side-foot">
-        <div class="side-model"><i class="dot ok"></i>Model v001 · berjalan di browser</div>
+        <div class="side-model"><i class="dot ok"></i><span id="side-model">Model v001 · berjalan di browser</span></div>
         <div class="side-actions"><a href="#/">Beranda</a><button type="button" id="logout">Keluar</button></div>
-        <p>Data latih: simulasi Kaggle, bukan data proyek Neuronworks. GenAI di situs ini adalah rekaman LLM lokal.</p>
+        <p>Data latih: simulasi Kaggle, bukan data proyek Neuronworks. GenAI di situs ini adalah rekaman LLM lokal. Retraining dan registry tersimpan di browser ini saja.</p>
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>

@@ -102,6 +102,7 @@ tr.hl td { background: #f6f4f1; font-weight: 600; }
 
 /* grafik training */
 .chartbox { position: relative; margin-top: 12px; max-width: 620px; border-radius: var(--r); }
+.chartbox.wide { max-width: none; }
 .chart { width: 100%; height: auto; display: block; }
 .chart text { font-size: 11px; fill: var(--muted); font-family: var(--font); }
 .chart .grid { stroke: var(--line-2); }
@@ -193,6 +194,7 @@ a.pf-p:hover { text-decoration-color: currentColor; }
 .cfg-bar .cfg-a { margin-left: auto; display: flex; gap: 8px; }
 .cfg-bar .cfg-v.changed::before, .cfg-status .cfg-v.changed::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); margin-right: 8px; vertical-align: 1px; }
 .cfg-bar .cfg-p { font-weight: 600; }
+.cfg-bar .cfg-m { font-size: .8125rem; font-weight: 600; padding: 1px 8px; border: 1px solid var(--line); border-radius: 3px; background: #faf9f7; }
 .cfg-bar .cfg-p small, .prof-s.dirty { font-size: .75rem; font-weight: 600; color: var(--cond-ink); background: var(--cond-bg); border: 1px solid #ecc66a; border-radius: 3px; padding: 1px 7px; }
 .cfg-bar .cfg-p small { margin-left: 8px; }
 
@@ -557,3 +559,33 @@ details.grp .gt { font-size: 1.0625rem; font-weight: 650; }
 .field input.rng { border: 0; min-height: 0; height: 22px; padding: 0; background: none; border-radius: 0; }
 .numrow { grid-template-columns: 140px minmax(0, 1fr); align-items: center; gap: 14px; }
 .field.num .hint { margin-top: 2px; }
+
+/* ---------- MLOps (data baru, retraining, registry, monitoring) ---------- */
+.mlops-sum { position: static; box-shadow: none; }
+.mlops-sum .sp { margin-left: auto; }
+.drop { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.drop:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.or { display: flex; align-items: center; gap: 10px; font-size: .8125rem; color: var(--muted); }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.num-in { width: 88px; min-height: 32px; padding: 4px 8px; border: 1px solid #b9b3ab; border-radius: 5px; background: #fff; font-variant-numeric: tabular-nums; }
+.rules { margin: 0; padding-left: 18px; font-size: .9375rem; }
+.rules li + li { margin-top: 6px; }
+table.mini { font-size: .8125rem; }
+table.mini td { padding: 6px 10px; white-space: nowrap; }
+.actionbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.chart-empty { padding: 40px 0; text-align: center; border: 1px dashed var(--line); border-radius: var(--r); }
+.pipe-foot { border-top: 1px solid var(--line-2); }
+.pb .events { padding: 0; }
+.pb .events li:last-child { border-bottom: 0; }
+.pipe-foot a, .proc-link a { color: inherit; font-weight: 600; }
+.mono { font-family: var(--mono); font-size: .8125rem; overflow-wrap: anywhere; }
+.nowrap { white-space: nowrap; }
+tr.hl td { font-weight: 650; background: #faf9f7; }
+.stepper li.skip .nm, .stepper li.pending .nm { color: var(--muted); }
+.logbox { max-height: 300px; }
+@media (max-width: 900px) {
+  .stepper { grid-template-columns: repeat(4, 1fr); row-gap: 18px; }
+  .stepper li:nth-child(5)::before { display: none; }
+}
+/* Satu kolom tanpa min-content: tabel lebar menggulir di dalam .tablewrap, bukan melebarkan halaman. */
+@media (max-width: 1180px) { .mon, .grid2 { grid-template-columns: minmax(0, 1fr); } }

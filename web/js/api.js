@@ -3,14 +3,18 @@
 // memakai rekaman keluaran LLM lokal untuk 3 dokumen contoh (data/demo/<id>.json).
 import { loadEngine } from './engine.js';
 import { initConfig, activeConfig, inferenceIsDefault } from './config.js';
+import { productionEngine, productionVersion, logPrediction } from './mlops/service.js';
 
 export class ApiError extends Error {
   constructor(message, status) { super(message); this.name = 'ApiError'; this.status = status; }
 }
 
 let enginePromise = null;
+const isPublic = () => document.body.classList.contains('public');
 // Setiap panggilan memakai konfigurasi aktif: bawaan di halaman publik, profil yang dipakai di dashboard teknis.
+// Halaman publik selalu memakai v001; dashboard teknis memakai versi production di registry MLOps browser ini.
 const engine = async () => {
+  if (!isPublic()) { try { return await productionEngine(); } catch (err) { console.warn('Registry MLOps tidak tersedia, memakai v001', err); } }
   const e = await (enginePromise ??= loadEngine('data/model'));
   await initConfig(e);
   return e.configure(activeConfig());
@@ -61,8 +65,16 @@ export const api = {
       throw unavailable('Butuh LLM yang berjalan di server lokal',
         'Memo rekomendasi lengkap tersedia untuk dokumen contoh di tab Dari dokumen. Untuk isian form, keputusan, skor risiko, dan penyebab utama di atas sudah dapat dipakai sebagai bahan pembahasan.');
     }
-    const custom = !document.body.classList.contains('public') && !inferenceIsDefault();
-    return { ...hit.rec.recommendation, model: `${hit.rec.llm_model} (rekaman ${hit.rec.recorded_at})`, config_changed: custom };
+    const pub = isPublic();
+    const custom = !pub && !inferenceIsDefault();
+    const version = pub ? 'v001' : await productionVersion().catch(() => 'v001');
+    return { ...hit.rec.recommendation, model: `${hit.rec.llm_model} (rekaman ${hit.rec.recorded_at})`, config_changed: custom, model_changed: version !== 'v001' ? version : null };
+  },
+
+  /** Catat penilaian untuk monitoring drift (hanya dashboard teknis; halaman publik tidak dicatat). */
+  async logAssessment(features, prediction) {
+    if (isPublic()) return;
+    try { await logPrediction(features, prediction, 'penilaian'); } catch (err) { console.warn('Log prediksi gagal', err); }
   },
 };
 

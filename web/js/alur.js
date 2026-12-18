@@ -29,7 +29,7 @@ let engP;
 const engine = () => (engP ||= loadEngine('data/model'));
 
 // ---------- komponen kecil ----------
-function seg(label, options, value, onChange, key = null) {
+export function seg(label, options, value, onChange, key = null) {
   const btns = options.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === value), dataset: key ? { v, k: `${key}-${v}` } : { v } }, t));
   btns.forEach((b) => b.addEventListener('click', () => {
     btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
@@ -47,11 +47,11 @@ function stacked(share) {
 function legend() {
   return h('div', { class: 'legend' }, ...CLASSES.map((c) => h('span', null, h('i', { style: `background:${CLASS_COLOR[c]}` }), CLASS_LABEL[c])));
 }
-function card(title, note, ...kids) {
+export function card(title, note, ...kids) {
   return h('section', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, title), note ? h('span', { class: 'sp small muted' }, note) : null),
     h('div', { class: 'pb stack' }, ...kids));
 }
-function pageHead(title, lead) {
+export function pageHead(title, lead) {
   return h('header', { class: 'phead' }, h('h1', null, title), h('p', null, lead));
 }
 function stepNav(id) {
@@ -287,9 +287,13 @@ const PIPE_NAMES = { median_imputer: 'Median imputer', standard_scaler: 'Standar
 const PROC_TABS = [['preprocessing', 'Preprocessing'], ['ml', 'ML'], ['dl', 'DL'], ['ensemble', 'Ensemble'], ['genai', 'GenAI'], ['mlops', 'MLOps']];
 const SEC_INFO = {
   inference: ['Berlaku langsung', 'dihitung ulang di browser, tanpa training ulang'],
-  training: ['Parameter training', 'dipakai saat training ulang di backend lokal; model v001 di situs ini tidak berubah'],
+  training: ['Parameter training', 'dipakai saat retraining di halaman Retraining atau backend lokal; model yang sudah terlatih tidak berubah'],
   backend: ['Parameter backend lokal', 'hanya berjalan di backend lokal; tidak memengaruhi hasil di situs ini'],
 };
+// MLOps berjalan juga di browser (js/mlops/): ambang gate dan drift berlaku di halaman Retraining dan Monitoring.
+const secInfo = (proc, sec) => (proc === 'mlops' && sec === 'backend'
+  ? ['Parameter MLOps', 'dipakai validation gate saat retraining dan monitoring drift, di browser ini maupun backend lokal']
+  : SEC_INFO[sec]);
 // label dan keterangan tiap parameter training/backend
 const PARAM = {
   'preprocessing.training.random_seed': ['Random seed', 'Dipakai split data, ML, dan DL.'],
@@ -319,7 +323,7 @@ const PARAM = {
   'mlops.backend.psi_alert': ['PSI alert', 'Harus lebih besar dari PSI peringatan.'],
   'mlops.backend.drift_alert_feature_ratio': ['Rasio fitur untuk alert drift', 'Alert bila porsi fitur dengan PSI di atas batas alert mencapai nilai ini.'],
   'mlops.backend.auto_retrain_on_drift': ['Retraining otomatis saat drift', ''],
-  'mlops.backend.retrain_interval_hours': ['Interval retraining terjadwal (jam)', '0 berarti scheduler mati.'],
+  'mlops.backend.retrain_interval_hours': ['Interval retraining terjadwal (jam)', '0 berarti scheduler mati. Hanya backend lokal; browser tidak menjalankan jadwal.'],
 };
 const TRAIN_CMD = 'CONFIG_PROFILE=<file>.json python backend/scripts/run_pipeline.py --force';
 
@@ -536,11 +540,12 @@ async function procBox(d) {
       files: [
         fileCol('Backend', 'backend/app/mlops/', 'config.py · pipeline.py · training.py · registry.py · monitoring.py'),
         fileCol('Parameter di web', 'data/model/mlops.json', null, 'data/model/mlops.json'),
-        fileCol('Di situs ini', 'Tidak berjalan', 'pipeline, registry, dan monitoring ada di backend lokal', null, true),
+        fileCol('Modul browser', 'js/mlops/', 'service.js · job.js (Web Worker) · train_ml.js · train_dl.js · data.js'),
       ],
       rows: [
         ['Tugas', ops.tasks.join(' · ')],
-        ['Training dengan profil', h('code', null, TRAIN_CMD)],
+        ['Di situs ini', h('span', null, 'Data baru, retraining, registry, dan monitoring berjalan di browser; lihat menu MLOps. ', h('a', { href: '#/retraining' }, 'Buka Retraining'))],
+        ['Training dengan profil di backend', h('code', null, TRAIN_CMD)],
         ['Model card', 'config semua proses dan nama profil yang dipakai ikut dicatat'],
       ],
     },
@@ -676,7 +681,7 @@ async function procBox(d) {
     if (inf.length) status.append(h('span', { class: 'cfg-v changed' }, `Inferensi: ${inf.join('; ')}.`));
     if (off.length) {
       const short = off.slice(0, 3).map((p) => p.replace(/\.(training|backend)\./, ' ')).join(', ');
-      status.append(h('span', { class: 'cfg-v changed' }, `Training/backend: ${off.length} parameter diubah (${short}${off.length > 3 ? ', ...' : ''}), berlaku setelah training ulang di backend lokal.`));
+      status.append(h('span', { class: 'cfg-v changed' }, `Training/backend: ${off.length} parameter diubah (${short}${off.length > 3 ? ', ...' : ''}), berlaku setelah retraining (halaman Retraining atau backend lokal).`));
     }
   }
   let tab = 'ensemble', view = 'form';
@@ -689,7 +694,8 @@ async function procBox(d) {
   const commitParam = (path, v) => { quiet = true; const errs = updateConfig((x) => setPath(x, path, v)); quiet = false; return errs; };
 
   function section(sec, kids) {
-    return h('section', { class: `proc-edit sec-${sec}` }, h('h3', null, SEC_INFO[sec][0], h('span', null, SEC_INFO[sec][1])), ...kids);
+    const [t, note] = secInfo(tab, sec);
+    return h('section', { class: `proc-edit sec-${sec}` }, h('h3', null, t, h('span', null, note)), ...kids);
   }
   function paramGrid(proc, sec, c, dflt, sp) {
     return h('div', { class: 'pgrid' }, ...Object.entries(sp[proc][sec]).map(([k, s]) => {
@@ -725,7 +731,7 @@ async function procBox(d) {
     const msg = jsonMsg?.proc === proc ? (jsonMsg.ok ? h('p', { class: 'alert ok small', role: 'status' }, icon('check'), h('span', null, jsonMsg.text)) : errList(jsonMsg.text, jsonMsg.list)) : null;
     return h('div', { class: 'json-wrap' },
       h('div', { class: 'json-head' }, h('code', null, `config.${proc}`),
-        h('span', null, Object.keys(c[proc]).map((s) => `${s}: ${SEC_INFO[s][1].split(';')[0]}`).join(' · '))),
+        h('span', null, Object.keys(c[proc]).map((s) => `${s}: ${secInfo(proc, s)[1].split(';')[0]}`).join(' · '))),
       ta,
       h('div', { class: 'json-actions' },
         btn('Terapkan', 'json-apply', apply, 'primary'),
@@ -758,7 +764,7 @@ async function procBox(d) {
     profBox, h('div', { class: 'proc-bar' }, tabs, views), status, body, preview,
     h('p', { class: 'small proc-link' }, h('b', null, 'Catatan: '),
       'profil disimpan di browser ini, bukan di server. Profil yang dipakai juga berlaku di halaman Penilaian proyek; halaman publik selalu memakai bawaan. ',
-      'Untuk training ulang dengan profil, ekspor JSON lalu jalankan ', h('code', null, TRAIN_CMD), ' di backend lokal. ',
+      'Parameter training dan ambang gate dipakai saat retraining di halaman ', h('a', { href: '#/retraining' }, 'Retraining'), '. Untuk backend lokal, ekspor JSON lalu jalankan ', h('code', null, TRAIN_CMD), '. ',
       'Dengan bawaan, hasil browser sama dengan Python pada 320 proyek, selisih 0.'));
 }
 

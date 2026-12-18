@@ -5,8 +5,8 @@
 //
 // Bagian tiap proses:
 //   inference  berlaku langsung di browser
-//   training   dipakai saat training ulang di backend lokal
-//   backend    hanya berjalan di backend lokal (GenAI, MLOps)
+//   training   dipakai saat retraining (halaman Retraining di browser, atau backend lokal)
+//   backend    GenAI: hanya backend lokal. MLOps: validation gate + drift, di browser (js/mlops/) maupun backend lokal
 //
 // Profil tersimpan di localStorage browser ini. Profil yang dipakai dan perubahan yang belum disimpan
 // hanya berlaku untuk sesi ini. Halaman publik selalu memakai bawaan.
