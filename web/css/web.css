@@ -157,3 +157,18 @@ table.cm td { transition: background .25s; }
   .phead h1 { font-size: 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .page > .stack { animation: none; } }
+
+/* EDA: temuan bisnis */
+.biz { font-size: .875rem; line-height: 1.5; background: #f6f4f1; border-radius: var(--r); padding: 10px 12px; color: var(--text); }
+.biz b { font-weight: 650; }
+.findings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
+.findings li { display: grid; grid-template-columns: 150px 1fr; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line-2); align-items: start; }
+.findings li:nth-last-child(-n+2) { border-bottom: 0; }
+.findings .fv { font-size: 1.5rem; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; }
+.findings b { display: block; font-weight: 650; }
+.findings p { margin-top: 4px; font-size: .875rem; color: var(--muted); max-width: 60ch; }
+@media (max-width: 1100px) {
+  .findings { grid-template-columns: minmax(0, 1fr); }
+  .findings li:nth-last-child(2) { border-bottom: 1px solid var(--line-2); }
+}
+@media (max-width: 900px) { .findings li { grid-template-columns: minmax(0, 1fr); gap: 4px; } }

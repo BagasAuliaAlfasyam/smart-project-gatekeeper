@@ -59,15 +59,44 @@ function stepNav(id) {
 }
 
 // ---------- 1. EDA ----------
+const pctI = (v) => `${Math.round(v * 100)}%`;
+const num2 = (v) => Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+const MISS_LABEL = { Tech_Environment_Stability: 'Stabilitas lingkungan teknologi', Risk_Management_Maturity: 'Kematangan manajemen risiko', Change_Control_Maturity: 'Kematangan kontrol perubahan' };
+const missLab = (c) => MISS_LABEL[c] || c.replaceAll('_', ' ');
+function biz(text) { return h('p', { class: 'biz' }, h('b', null, 'Arti bisnis: '), text); }
+
 function pageEDA(d) {
   const { eda } = d;
   const maxCls = Math.max(...Object.values(eda.class_counts));
+  const hc = (r) => r.share.High + r.share.Critical;
+  const riskyShare = (eda.class_counts.High + eda.class_counts.Critical) / eda.n_rows;
+  const tech = Object.fromEntries(eda.by_tech_familiarity.map((r) => [r.level, hc(r)]));
+  const contr = eda.by_contract.map(hc);
+  const cx = eda.median_by_class.Complexity_Score?.values;
+  const ds = eda.median_by_class.Previous_Delivery_Success_Rate?.values;
+  const ra = eda.median_by_class.Resource_Availability?.values;
+  const [mTop, mTopRate] = Object.entries(eda.missing).sort((a, b) => b[1] - a[1])[0];
+
+  const findings = [
+    [pctI(riskyShare), 'proyek berakhir di risiko tinggi atau kritis',
+      `Hampir 1 dari 2 proyek bermasalah saat delivery. Penilaian sebelum proposal diajukan punya ruang dampak yang besar: proyek berisiko bisa direvisi, diberi syarat, atau ditolak sebelum perusahaan terikat kontrak.`],
+    [`${pctI(tech.New)} vs ${pctI(tech.Expert)}`, 'risiko tinggi pada teknologi baru dibanding teknologi yang dikuasai tim',
+      `Risiko ${num2(tech.New / tech.Expert)} kali lipat. Proyek dengan teknologi baru bagi tim perlu syarat tambahan sebelum disetujui, misalnya proof of concept, pelatihan, atau tenaga ahli pendamping.`],
+    [cx ? `${num2(cx.Low)} → ${num2(cx.Critical)}` : '-', 'median skor kompleksitas, dari proyek Low ke Critical',
+      `Proyek kritis lebih kompleks, punya rekam jejak delivery lebih rendah${ds ? ` (${num2(ds.Low)} → ${num2(ds.Critical)})` : ''}, dan resource lebih terbatas${ra ? ` (${num2(ra.Low)} → ${num2(ra.Critical)})` : ''}. Ketiganya bisa dicek dari dokumen proposal sejak awal.`],
+    [`${pctI(Math.min(...contr))}–${pctI(Math.max(...contr))}`, 'proporsi berisiko di semua jenis kontrak',
+      'Jenis kontrak hampir tidak membedakan risiko. Satu faktor saja tidak cukup untuk memutuskan; risiko muncul dari kombinasi banyak faktor, dan itulah alasan dipakai model ML dan DL.'],
+  ];
 
   const byBox = h('div');
   const BY = { tech: eda.by_tech_familiarity, contract: eda.by_contract };
+  const byNote = h('div');
   const drawBy = (k) => {
     clear(byBox).append(h('table', { class: 'bars' }, h('tbody', null, ...BY[k].map((r) => h('tr', null, h('th', null, r.level),
-      h('td', null, stacked(r.share)), h('td', { class: 'r tnum small' }, `${pct(r.share.High + r.share.Critical, 0)} High/Critical`))))));
+      h('td', null, stacked(r.share)), h('td', { class: 'r tnum small' }, `${pct(hc(r), 0)} High/Critical`))))));
+    clear(byNote).append(k === 'tech'
+      ? biz(`semakin asing teknologinya bagi tim, semakin tinggi risikonya (${pctI(tech.Expert)} → ${pctI(tech.Familiar)} → ${pctI(tech.New)}). Kesiapan teknologi layak menjadi syarat persetujuan.`)
+      : biz(`perbedaan antarjenis kontrak kecil (${pctI(Math.min(...contr))}–${pctI(Math.max(...contr))}). Jenis kontrak bukan penentu utama risiko.`));
   };
   drawBy('tech');
 
@@ -82,34 +111,31 @@ function pageEDA(d) {
   drawMed(medKeys[0]);
 
   return [
-    pageHead('Memahami data sebelum memodelkan',
-      `${fmtNum(eda.n_rows)} proyek simulasi dengan ${eda.n_cols} kolom. Targetnya kelas risiko (${eda.target}) dengan 4 kelas. Hanya atribut yang sudah diketahui saat gate yang boleh dipakai.`),
-    h('div', { class: 'stat-row' },
-      h('div', null, h('div', { class: 'v' }, fmtNum(eda.n_rows)), h('div', { class: 'k' }, 'proyek')),
-      h('div', null, h('div', { class: 'v' }, String(eda.n_cols)), h('div', { class: 'k' }, 'kolom mentah')),
-      h('div', null, h('div', { class: 'v' }, String(eda.n_gate_features)), h('div', { class: 'k' }, 'atribut diketahui saat gate')),
-      h('div', null, h('div', { class: 'v' }, String(eda.runtime_excluded.length)), h('div', { class: 'k' }, 'kolom dikeluarkan (bocoran)'))),
+    pageHead('Memahami data dari sisi bisnis',
+      `${fmtNum(eda.n_rows)} proyek simulasi dengan ${eda.n_cols} kolom, masing-masing berlabel tingkat risiko delivery (Low, Medium, High, Critical). Pertanyaannya: faktor apa yang sudah terlihat saat proposal disusun dan menandakan proyek akan bermasalah?`),
+    card('Temuan utama', 'untuk pengambil keputusan',
+      h('ol', { class: 'findings' }, ...findings.map(([v, k, t]) => h('li', null,
+        h('div', { class: 'fv tnum' }, v), h('div', null, h('b', null, k), h('p', null, t)))))),
     h('div', { class: 'grid2' },
-      card('Sebaran kelas risiko', null,
+      card('Seberapa banyak proyek yang berisiko?', null,
         h('table', { class: 'bars' }, h('tbody', null, ...CLASSES.map((c) => h('tr', null, h('th', null, CLASS_LABEL[c]),
           h('td', null, bar(eda.class_counts[c], maxCls, CLASS_COLOR[c])), h('td', { class: 'r tnum' }, `${fmtNum(eda.class_counts[c])} (${pct(eda.class_counts[c] / eda.n_rows, 0)})`))))),
-        h('p', { class: 'small muted' }, 'Kelas tidak seimbang (Medium terbanyak), jadi evaluasi memakai F1 macro dan balanced accuracy, bukan akurasi saja.')),
-      card('Nilai kosong', null,
-        h('table', { class: 'bars' }, h('tbody', null, ...Object.entries(eda.missing).map(([c, r]) => h('tr', null, h('th', null, c.replaceAll('_', ' ')),
+        biz(`${pctI(riskyShare)} proyek berisiko tinggi atau kritis, dan hanya ${pctI(eda.class_counts.Low / eda.n_rows)} yang benar-benar aman. Karena jumlah tiap kelas tidak seimbang, model dinilai dengan F1 macro, bukan akurasi saja.`)),
+      card('Informasi yang sering tidak tercantum', null,
+        h('table', { class: 'bars' }, h('tbody', null, ...Object.entries(eda.missing).map(([c, r]) => h('tr', null, h('th', null, missLab(c)),
           h('td', null, bar(r, 1, '#8a8178')), h('td', { class: 'r tnum' }, pct(r, 1)))))),
-        h('p', { class: 'small muted' }, 'Tiga atribut ordinal sering tidak diisi. Kosong diperlakukan sebagai informasi ("tidak disebutkan"), bukan dibuang.'))),
+        biz(`${pctI(mTopRate)} proyek tidak menyebut ${missLab(mTop).toLowerCase()}. Informasi yang tidak tercantum di dokumen dicatat sebagai "tidak disebutkan", bukan ditebak, karena kekosongan itu sendiri bisa menjadi tanda risiko.`))),
     h('div', { class: 'grid2' },
-      card('Kelas risiko per kelompok', null,
+      card('Faktor apa yang membedakan risiko?', null,
         seg('Kelompokkan menurut', [['tech', 'Kesiapan teknologi'], ['contract', 'Jenis kontrak']], 'tech', drawBy),
-        byBox, legend(),
-        h('p', { class: 'small muted' }, 'Arahkan kursor ke batang untuk melihat persentase tiap kelas.')),
-      card('Median atribut per kelas risiko', null,
+        byBox, legend(), byNote),
+      card('Profil proyek berisiko dibanding proyek aman', 'median',
         seg('Pilih atribut', medKeys.map((k) => [k, eda.median_by_class[k].label]), medKeys[0], drawMed),
         medBox,
-        h('p', { class: 'small muted' }, 'Proyek berisiko lebih tinggi cenderung lebih kompleks, punya rekam jejak delivery lebih rendah, dan resource lebih sedikit.'))),
-    card('Kolom yang sengaja dikeluarkan', `${eda.runtime_excluded.length} kolom`,
-      h('p', { class: 'small' }, 'Kolom ini baru diketahui setelah proyek berjalan. Memakainya untuk keputusan gate sama dengan mengintip jawaban (data leakage).'),
-      h('div', { class: 'chips' }, ...eda.runtime_excluded.map((c) => h('span', { class: 'chip' }, c.replaceAll('_', ' '))))),
+        biz('dari Low ke Critical, kompleksitas naik sementara rekam jejak delivery dan ketersediaan resource turun. Tiga hal ini bisa diperiksa sebelum proposal disetujui.'))),
+    card('Data yang belum tersedia saat persetujuan', `${eda.runtime_excluded.length} kolom dikeluarkan`,
+      h('div', { class: 'chips' }, ...eda.runtime_excluded.map((c) => h('span', { class: 'chip' }, c.replaceAll('_', ' ')))),
+      biz('kolom ini baru diketahui setelah proyek berjalan (misalnya turnover tim dan frekuensi change request). Kolom ini tidak dipakai, supaya model hanya menilai dengan informasi yang memang tersedia saat proposal disetujui.')),
     h('p', { class: 'small muted' }, d.source),
   ];
 }
