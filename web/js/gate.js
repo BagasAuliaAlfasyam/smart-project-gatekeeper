@@ -476,12 +476,12 @@ export function mountGate(root) {
 
     const tracker = createTracker([
       isDoc
-        ? { key: 'prep', label: 'GenAI · Ekstraksi dokumen', where: 'rekaman LLM lokal (Qwen)' }
-        : { key: 'prep', label: 'Persiapan data · Lengkapi field opsional', where: 'di browser' },
-      { key: 'ml', label: 'ML · Logistic Regression', where: 'di browser · engine.js' },
-      { key: 'dl', label: 'DL · MLP (PyTorch)', where: 'di browser · engine.js' },
-      { key: 'ens', label: 'Ensemble · Keputusan gate', where: 'di browser · engine.js' },
-      { key: 'memo', label: 'GenAI · Memo gate (RAG)', where: isDoc ? 'rekaman LLM lokal (Qwen)' : 'butuh LLM di server lokal' },
+        ? { key: 'prep', label: 'GenAI · Ekstraksi dokumen', where: 'genai/extractor.py · rekaman Qwen lokal' }
+        : { key: 'prep', label: 'Preprocessing · Lengkapi isian opsional', where: 'js/model/preprocessing.js' },
+      { key: 'ml', label: 'ML · Logistic Regression', where: 'js/model/ml.js' },
+      { key: 'dl', label: 'DL · MLP (PyTorch)', where: 'js/model/dl.js' },
+      { key: 'ens', label: 'Ensemble · Keputusan gate', where: 'js/model/ensemble.js' },
+      { key: 'memo', label: 'GenAI · Memo gate (RAG)', where: isDoc ? 'genai/recommender.py · rekaman Qwen lokal' : 'genai/recommender.py · butuh LLM lokal' },
     ]);
     const area = h('div', { class: 'stack', style: 'margin-top:16px', 'aria-live': 'polite' });
     clear(resultBox).append(tracker.el, area);

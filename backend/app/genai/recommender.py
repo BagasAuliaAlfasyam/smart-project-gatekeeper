@@ -12,6 +12,7 @@ import re
 
 from app.core import config
 from app.ensemble import config as ens_config
+from app.genai import config as genai_config
 from app.genai.llm_client import LLMUnavailable, llm_client
 from app.genai.retriever import retriever
 
@@ -123,7 +124,7 @@ def build_query(prediction: dict) -> str:
 
 def retrieve_context(prediction: dict) -> list[dict]:
     """Potongan knowledge base untuk faktor risiko utama + kriteria keputusan gate (tanpa duplikat)."""
-    chunks = retriever.search(build_query(prediction)) + retriever.search(GATE_QUERY, top_k=2)
+    chunks = retriever.search(build_query(prediction)) + retriever.search(GATE_QUERY, top_k=genai_config.RAG_GATE_TOP_K)
     return list({c["id"]: c for c in chunks}.values())
 
 

@@ -185,7 +185,7 @@ async function tryBox() {
         ...idx.map((p) => h('option', { value: p.id, selected: p.id === proj }, p.title)))),
     seg('Kelompok fitur', [['numeric', 'Numerik'], ['ordinal', 'Ordinal'], ['missing', 'Indikator kosong'], ['onehot', 'One-hot'], ['derived', 'Fitur turunan']], grp, (v) => { grp = v; draw(); }),
     out,
-    h('p', { class: 'small muted' }, 'Dihitung langsung di browser oleh engine.js, fungsi yang sama dengan yang dipakai saat inferensi.'));
+    h('p', { class: 'small muted' }, 'Dihitung langsung di browser oleh js/model/preprocessing.js, fungsi yang sama dengan yang dipakai saat inferensi.'));
 }
 
 function pagePre(d) {
@@ -272,8 +272,135 @@ function trainingChart(hist, best) {
   return box;
 }
 
+// Konfigurasi per proses: setiap proses punya folder + config di backend, file parameter di web,
+// dan modul JS sendiri. Nilai di panel dibaca langsung dari file-file itu.
+const n2 = (v) => Number(v).toLocaleString('id-ID', { maximumFractionDigits: 4 });
+const PIPE_NAMES = { median_imputer: 'Median imputer', standard_scaler: 'Standard scaler', logistic_regression: 'Logistic Regression' };
+function fileCol(label, path, note, href) {
+  return h('div', { class: 'pf' }, h('span', { class: 'pf-l' }, label),
+    href ? h('a', { class: 'pf-p', href, target: '_blank', rel: 'noopener' }, path) : h('span', { class: 'pf-p' }, path),
+    note ? h('span', { class: 'pf-n' }, note) : null);
+}
+function kv(rows) {
+  return h('dl', { class: 'kv proc-kv' }, ...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
+}
+async function procBox(d) {
+  const [eng, gen, idx] = await Promise.all([engine(), fetch('data/model/genai.json').then((r) => r.json()), fetch('demo/index.json').then((r) => r.json())]);
+  const recs = await Promise.all(idx.map(async (p) => {
+    const j = await (await fetch(`data/demo/${p.id}.json`)).json();
+    return { title: p.title.split(' — ')[0], llm: String(j.llm_model || '').split('-').slice(0, 3).join('-'), at: j.recorded_at, s: j.elapsed_s, n: j.recommendation?.retrieved?.length };
+  }));
+  const F = eng.pre.f, L = eng.pre.labels || {}, ml = eng.ml.p, dl = eng.dl.p, ens = eng.ens.p, mod = d.modeling;
+  const lab = (c) => L[c] || c.replaceAll('_', ' ');
+  const tm = ens.card_metrics.test_metrics;
+  const dec = ens.decision_labels;
+  const lin = dl.layers.filter((l) => l.type === 'linear');
+  const dlLayers = dl.layers.map((l) => (l.type === 'linear' ? `Linear ${l.W[0].length}→${l.W.length}` : l.type === 'batchnorm' ? 'BatchNorm' : 'ReLU')).join(' · ');
+  const P = {
+    pre: {
+      files: [
+        fileCol('Backend', 'backend/app/preprocessing/', 'features.py · validation.py · dataset.py; skema dan split di core/config.py'),
+        fileCol('Parameter di web', 'data/model/preprocessing.json', null, 'data/model/preprocessing.json'),
+        fileCol('Modul browser', 'js/model/preprocessing.js', 'kelas Preprocessor'),
+      ],
+      rows: [
+        ['Isian mentah', `${F.raw_features.length} (${F.numeric.length} numerik · ${Object.keys(F.ordinal).length} ordinal · ${Object.keys(F.nominal).length} nominal)`],
+        ['Fitur hasil', `${F.column_order.length} kolom, urutan yang sama untuk ML dan DL`],
+        ['Fitur turunan', F.engineered.map((e) => e.name.replaceAll('_', ' ')).join(' · ')],
+        ['Indikator kosong', F.nullable_ordinals.map(lab).join(' · ')],
+        ['Isian opsional', `${F.nullable_ordinals.length + F.fillable_optional.length} (${F.nullable_ordinals.length} boleh kosong, ${F.fillable_optional.length} diisi nilai tipikal)`],
+        ['Nilai tipikal', `median (numerik) dan modus (kategori) dari ${fmtNum(eng.pre.p.reference.n_rows)} proyek data latih`],
+        ['Split data', `train ${fmtNum(ens.card_metrics.split_sizes.train)} · validasi ${fmtNum(ens.card_metrics.split_sizes.val)} · uji ${fmtNum(ens.card_metrics.split_sizes.test)}`],
+      ],
+      note: 'Dipakai bersama oleh ML dan DL. Keluarannya 61 kolom angka; kolom yang kosong tetap NaN dan diisi oleh masing-masing model.',
+    },
+    ml: {
+      files: [
+        fileCol('Backend', 'backend/app/ml/', 'config.py · model.py · train.py · predict.py'),
+        fileCol('Parameter di web', 'data/model/ml.json', null, 'data/model/ml.json'),
+        fileCol('Modul browser', 'js/model/ml.js', 'kelas MLModel'),
+      ],
+      rows: [
+        ['Kandidat (config)', Object.keys(mod.cv_scores).map((k) => ML_NAMES[k] || k).join(' · ')],
+        ['Seleksi', mod.cv_metric],
+        ['Terpilih', `${ml.display_name} (${ml.model_version})`],
+        ['Hyperparameter', Object.entries(ml.params || {}).map(([k, v]) => `${k} = ${v}`).join(' · ')],
+        ['Pipeline', ml.pipeline.map((s) => PIPE_NAMES[s] || s).join(' → ')],
+        ['Bobot', `${ml.coef.length} kelas × ${ml.coef[0].length} fitur + ${ml.intercept.length} intercept, ${ml.precision}`],
+        ['ROC AUC uji', f4(tm.ml.roc_auc_ovr)],
+      ],
+      note: 'Mengisi kolom kosong dengan median data latih, menstandarkan, lalu menghitung probabilitas 4 kelas risiko.',
+    },
+    dl: {
+      files: [
+        fileCol('Backend', 'backend/app/dl/', 'config.py · model.py · train.py · predict.py'),
+        fileCol('Parameter di web', 'data/model/dl.json', null, 'data/model/dl.json'),
+        fileCol('Modul browser', 'js/model/dl.js', 'kelas DLModel'),
+      ],
+      rows: [
+        ['Algoritma', dl.algorithm],
+        ['Layer di browser', dlLayers],
+        ['Konfigurasi latih', `hidden ${mod.dl.hidden_layers.join('-')} · dropout ${n2(mod.dl.dropout)} · lr ${n2(mod.dl.lr)} · weight decay ${n2(mod.dl.weight_decay)} · batch ${mod.dl.batch_size}`],
+        ['Early stopping', `patience ${mod.dl.patience} dari maks ${mod.dl.max_epochs} epoch; bobot terbaik epoch ${mod.dl.best_epoch}`],
+        ['Input', dl.input_prep.replaceAll('->', '→')],
+        ['Bobot', `${lin.reduce((a, l) => a + l.W.length * l.W[0].length + l.b.length, 0).toLocaleString('id-ID')} parameter linear, ${dl.precision}`],
+        ['ROC AUC uji', f4(tm.dl.roc_auc_ovr)],
+      ],
+      note: 'Dropout hanya aktif saat latih, jadi tidak ada di browser. BatchNorm memakai rata-rata dan varians hasil latih.',
+    },
+    ens: {
+      files: [
+        fileCol('Backend', 'backend/app/ensemble/', 'config.py · combine.py · predictor.py'),
+        fileCol('Parameter di web', 'data/model/ensemble.json', null, 'data/model/ensemble.json'),
+        fileCol('Modul browser', 'js/model/ensemble.js', 'kelas Ensemble'),
+      ],
+      rows: [
+        ['Bobot', Object.entries(ens.weights).map(([k, v]) => `${k.toUpperCase()} ${n2(v)}`).join(' · ')],
+        ['Skor risiko', ens.risk_classes.map((c) => `P(${c})`).join(' + ')],
+        ['Keputusan', Object.entries(ens.decision_map).map(([c, v]) => `${CLASS_LABEL[c]} → ${dec[v] || v}`).join(' · ')],
+        ['Penjelasan', `occlusion pada ${ens.explain.perturbed_features.length} isian, ${ens.explain.top_k} faktor teratas ditampilkan`],
+        ['Metrik uji', `ROC AUC ${f4(tm.ensemble.roc_auc_ovr)} · F1 macro ${f4(tm.ensemble.f1_macro)}`],
+      ],
+      note: 'Hanya menggabungkan keluaran ML dan DL. Mengubah bobot cukup di ensemble/config.py tanpa melatih ulang model.',
+    },
+    genai: {
+      files: [
+        fileCol('Backend', 'backend/app/genai/', 'config.py · extractor.py · retriever.py · recommender.py · llm_client.py'),
+        fileCol('Parameter di web', 'data/model/genai.json', null, 'data/model/genai.json'),
+        fileCol('Di situs ini', 'data/demo/<id>.json', 'rekaman keluaran LLM lokal'),
+      ],
+      rows: [
+        ['Tugas', gen.tasks.join(' · ')],
+        ['Retriever', gen.retriever],
+        ['Potongan per memo', `${gen.rag_top_k} untuk faktor risiko utama + ${gen.rag_gate_top_k} untuk kriteria keputusan gate, tanpa duplikat`],
+        ['Knowledge base', h('details', { class: 'kb' }, h('summary', null, `${gen.knowledge_base.length} dokumen praktik umum manajemen proyek`),
+          h('ul', null, ...gen.knowledge_base.map((k) => h('li', null, k.title))))],
+        ['Kurs ekstraksi', `1 USD = Rp ${fmtNum(gen.usd_idr_rate)}`],
+        ['Batas pemakaian', `${gen.llm_max_calls_per_hour} panggilan LLM per jam, timeout ${gen.llm_timeout_s} detik`],
+        ['Rekaman', h('ul', { class: 'rec' }, ...recs.map((r) => h('li', null, `${r.title}: ${r.llm}, ${r.at}, ${fmtNum(r.s)} detik, ${r.n} potongan rujukan`)))],
+      ],
+      note: 'LLM tidak dijalankan di browser dan backend tidak dibuka ke internet. Situs ini menampilkan rekaman dari LLM lokal untuk tiga dokumen contoh.',
+    },
+  };
+  const body = h('div', { class: 'proc' });
+  const draw = (k) => {
+    const p = P[k];
+    clear(body).append(h('div', { class: 'proc-files' }, ...p.files), kv(p.rows), h('p', { class: 'small muted' }, p.note));
+  };
+  draw('ml');
+  return h('div', { class: 'stack' },
+    seg('Proses', [['pre', 'Preprocessing'], ['ml', 'ML'], ['dl', 'DL'], ['ens', 'Ensemble'], ['genai', 'GenAI']], 'ml', draw),
+    body,
+    h('p', { class: 'small proc-link' }, h('b', null, 'Penghubung: '),
+      h('code', null, 'mlops/training.py'), ' melatih semua proses, ',
+      h('code', null, 'ensemble/predictor.py'), ' menjalankan inferensi di server, ',
+      h('code', null, 'js/engine.js'), ' memuat keempat file di browser. Hasil browser sama dengan Python pada 320 proyek (300 data uji + 20 kasus isian kosong), selisih 0.'));
+}
+
 function pageMod(d) {
   const mod = d.modeling;
+  const procHolder = h('div', { class: 'small muted' }, 'Memuat konfigurasi...');
+  procBox(d).then((n) => procHolder.replaceWith(n)).catch((e) => { console.error(e); procHolder.textContent = 'Konfigurasi gagal dimuat. Muat ulang halaman.'; });
   const cv = Object.entries(mod.cv_scores).sort((a, b) => b[1].mean - a[1].mean);
   const cvMax = cv[0][1].mean;
   const dl = mod.dl;
@@ -282,6 +409,7 @@ function pageMod(d) {
   return [
     pageHead('ML dan DL dilatih terpisah, lalu digabung',
       'Dua model belajar dari 61 fitur yang sama. Ensemble merata-ratakan probabilitas keduanya, lalu kelas tertinggi dipetakan ke keputusan gate.'),
+    card('Konfigurasi per proses', 'backend, file parameter, dan modul browser masing-masing', procHolder),
     h('div', { class: 'grid2' },
       card('ML: pemilihan algoritma', '5-fold CV',
         h('p', { class: 'small muted' }, mod.cv_metric + '.'),

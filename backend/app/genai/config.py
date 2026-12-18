@@ -16,9 +16,11 @@ LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S", "300"))
 # Setelah terlampaui, memo memakai template dan mode dokumen ditolak dengan HTTP 429.
 LLM_MAX_CALLS_PER_HOUR = int(os.getenv("LLM_MAX_CALLS_PER_HOUR", "60"))
 
-# RAG: dokumen sumber dan jumlah potongan yang diambil per memo.
+# RAG: dokumen sumber dan jumlah potongan yang diambil per memo:
+# RAG_TOP_K untuk faktor risiko utama + RAG_GATE_TOP_K untuk kriteria keputusan gate (tanpa duplikat).
 KNOWLEDGE_BASE_DIR = ROOT / "knowledge_base"
 RAG_TOP_K = 4
+RAG_GATE_TOP_K = 2
 
 # Ekstraksi: kurs untuk mengonversi nilai kontrak/BoQ dalam Rupiah ke USD (kolom budget memakai USD).
 USD_IDR_RATE = float(os.getenv("USD_IDR_RATE", "16000"))

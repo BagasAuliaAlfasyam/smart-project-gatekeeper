@@ -24,6 +24,8 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app.core import config  # noqa: E402
 from app.ensemble import config as ens_config  # noqa: E402
 from app.dl import config as dl_config  # noqa: E402
+from app.ml import config as ml_config  # noqa: E402
+from app.genai import config as genai_config  # noqa: E402
 from app.ensemble.predictor import Predictor  # noqa: E402
 from app.preprocessing.features import ENGINEERED_FEATURES, FEATURE_LABELS, feature_names  # noqa: E402
 from app.mlops import registry  # noqa: E402
@@ -114,6 +116,7 @@ def main() -> None:
             "algorithm": card["ml_algorithm"],
             "display_name": pred._ml_display_name(),
             "pipeline": ["median_imputer", "standard_scaler", "logistic_regression"],
+            "params": ml_config.CANDIDATES[card["ml_algorithm"]],   # hyperparameter dari ml/config.py
             "imputer_median": f64(imputer.statistics_),
             "scaler_mean": f64(scaler.mean_),
             "scaler_scale": f64(scaler.scale_),
@@ -151,6 +154,22 @@ def main() -> None:
             },
             "card_metrics": {"test_metrics": card.get("test_metrics"), "n_rows": card.get("n_rows"),
                              "split_sizes": card.get("split_sizes")},
+        },
+        # ---- GenAI: tidak dijalankan di browser; situs memakai rekaman dari LLM lokal ----
+        "genai.json": {
+            "tasks": ["Ekstraksi dokumen proyek menjadi 40 isian", "Memo rekomendasi gate dengan RAG"],
+            "retriever": "TF-IDF + cosine similarity, potongan per bagian '## '",
+            "rag_top_k": genai_config.RAG_TOP_K,
+            "rag_gate_top_k": genai_config.RAG_GATE_TOP_K,
+            "knowledge_base": [
+                {"file": f.name, "title": next((ln[2:].strip() for ln in f.read_text(encoding="utf-8").splitlines()
+                                                if ln.startswith("# ")), f.stem)}
+                for f in sorted(genai_config.KNOWLEDGE_BASE_DIR.glob("*.md"))
+            ],
+            "usd_idr_rate": genai_config.USD_IDR_RATE,
+            "llm_timeout_s": genai_config.LLM_TIMEOUT_S,
+            "llm_max_calls_per_hour": genai_config.LLM_MAX_CALLS_PER_HOUR,
+            "recordings": "data/demo/<id>.json",
         },
     }
 
