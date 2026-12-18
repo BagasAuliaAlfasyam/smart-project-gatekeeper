@@ -11,13 +11,13 @@ from app.services.errors import RateLimited, ServiceUnavailable
 from app.services.model_access import require_predictor
 
 _LLM_REQUIRED_MESSAGE = (
-    "Mode dokumen membutuhkan Claude API, tetapi LLM tidak tersedia ({reason}). "
-    "Gunakan mode form untuk mengisi data proyek secara manual, atau atur ANTHROPIC_API_KEY "
-    "dan LLM_ENABLED=true di server."
+    "Mode dokumen membutuhkan LLM, tetapi LLM tidak tersedia ({reason}). "
+    "Gunakan mode form untuk mengisi data proyek secara manual, atau atur LLM_ENABLED=true "
+    "dan konfigurasi LLM di server."
 )
 
 _RATE_LIMIT_MESSAGE = (
-    "Kuota panggilan Claude API per jam sudah habis (batas {limit}/jam). Coba lagi nanti, "
+    "Kuota panggilan LLM per jam sudah habis (batas {limit}/jam). Coba lagi nanti, "
     "atau gunakan mode form untuk mengisi data proyek secara manual."
 )
 _RATE_LIMIT_CAVEAT = (
@@ -26,32 +26,78 @@ _RATE_LIMIT_CAVEAT = (
 
 
 def assess(features: dict | None, report_text: str | None, use_llm: bool) -> dict:
-    """Asesmen gate satu proyek dari form (`features`) atau teks dokumen marketing (`report_text`)."""
-    predictor = require_predictor()
-    if report_text is not None:
-        extracted = _extract(report_text, predictor.reference)
-        features = _sanitize(extracted["features"])
-        assumed, project_name = extracted["assumed_fields"], extracted["project_name"]
-    else:
-        features, assumed = _fill_optional(features, predictor.reference)
-        project_name = None
-    extraction = {
-        "assumed_fields": assumed,
-        "not_stated_fields": [c for c in config.NULLABLE_ORDINALS if features.get(c) is None],
-        "project_name": project_name,
-    }
+    """Asesmen gate satu proyek dari form (`features`) atau teks dokumen marketing (`report_text`).
 
-    prediction = model_server.predict([features], source="assessment")[0]
-    over_quota = use_llm and llm_client.enabled and not llm_budget.try_acquire()
-    recommendation = recommend(features, prediction, assumed, use_llm and not over_quota)
-    if over_quota:
-        recommendation["report"]["caveats"].insert(0, _RATE_LIMIT_CAVEAT)
+    Satu panggilan yang menjalankan seluruh tahapan; memakai fungsi tahapan yang sama dengan endpoint terpisah.
+    """
+    if report_text is not None:
+        staged = extract_document(report_text)
+    else:
+        staged = complete_features(features)
+    features, extraction = staged["features"], staged["extraction"]
+    prediction = decide(features)
+    recommendation = memo(features, extraction["assumed_fields"], use_llm, prediction)
     return {
         "input_mode": "text" if report_text is not None else "form",
         "features": features,
         "extraction": extraction,
         "prediction": prediction,
         "recommendation": recommendation,
+    }
+
+
+# ---- Tahapan terpisah: dipanggil berurutan oleh frontend ----
+
+def extract_document(report_text: str) -> dict:
+    """GenAI tahap 1 (mode dokumen): LLM mengekstrak 40 atribut proyek dari teks dokumen."""
+    predictor = require_predictor()
+    extracted = _extract(report_text, predictor.reference)
+    features = _sanitize(extracted["features"])
+    return {
+        "features": features,
+        "extraction": _extraction_block(features, extracted["assumed_fields"], extracted["project_name"]),
+        "model": config.LLM_MODEL,
+    }
+
+
+def complete_features(features: dict) -> dict:
+    """Tahap 1 (mode form): isi field opsional yang kosong dengan nilai tipikal training."""
+    predictor = require_predictor()
+    filled, assumed = _fill_optional(features, predictor.reference)
+    return {"features": filled, "extraction": _extraction_block(filled, assumed, None)}
+
+
+def predict_single(features: dict, model: str) -> dict:
+    """Tahap ML ("ml") atau DL ("dl"): hanya satu model, tidak dicatat ke monitoring."""
+    return require_predictor().predict_single_model(features, model)
+
+
+def decide(features: dict) -> dict:
+    """Tahap ensemble: hitung ulang ML + DL di server lalu putuskan GO / GO_BERSYARAT / NO_GO.
+
+    Satu-satunya tahap yang mencatat prediksi ke monitoring.
+    """
+    require_predictor()
+    return model_server.predict([features], source="assessment")[0]
+
+
+def memo(features: dict, assumed: list[str], use_llm: bool, prediction: dict | None = None) -> dict:
+    """Tahap GenAI memo gate (RAG). Tanpa `prediction`, prediksi dihitung ulang di server tanpa logging."""
+    require_predictor()
+    if prediction is None:
+        prediction = model_server.predict([features], log=False)[0]
+    over_quota = use_llm and llm_client.enabled and not llm_budget.try_acquire()
+    recommendation = recommend(features, prediction, assumed, use_llm and not over_quota)
+    if over_quota:
+        recommendation["report"]["caveats"].insert(0, _RATE_LIMIT_CAVEAT)
+    return recommendation
+
+
+def _extraction_block(features: dict, assumed: list[str], project_name: str | None) -> dict:
+    return {
+        "assumed_fields": assumed,
+        "not_stated_fields": [c for c in config.NULLABLE_ORDINALS if features.get(c) is None],
+        "project_name": project_name,
     }
 
 

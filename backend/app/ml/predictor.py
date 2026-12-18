@@ -13,6 +13,12 @@ from app.ml.evaluation import risk_score
 from app.ml.features import FEATURE_LABELS, build_features
 
 _DRIVERS_TOP_K = 6
+DL_ALGORITHM = "MLP (PyTorch)"
+_ML_DISPLAY_NAMES = {
+    "logistic_regression": "Logistic Regression",
+    "random_forest": "Random Forest",
+    "hist_gradient_boosting": "Hist Gradient Boosting",
+}
 
 
 class Predictor:
@@ -31,6 +37,22 @@ class Predictor:
         p_ml = self.ml_model.predict_proba(X)
         p_dl = self.dl_model.predict_proba(X.to_numpy())
         return {"ml": p_ml, "dl": p_dl, "ensemble": (p_ml + p_dl) / 2}
+
+    def predict_single_model(self, record: dict, model: str) -> dict:
+        """Prediksi satu model saja ("ml" atau "dl") untuk satu record, tanpa ensemble, penjelasan, atau logging."""
+        raw = pd.DataFrame([record])[config.RAW_FEATURES]
+        p = self.probabilities(raw)[model]
+        return {
+            "model_version": self.version,
+            "algorithm": self._ml_display_name() if model == "ml" else DL_ALGORITHM,
+            "proba": {c: round(float(v), 4) for c, v in zip(self.classes, p[0])},
+            "label": self.classes[int(p[0].argmax())],
+            "risk_score": round(float(risk_score(p)[0]), 4),
+        }
+
+    def _ml_display_name(self) -> str:
+        name = self.card["ml_algorithm"]
+        return _ML_DISPLAY_NAMES.get(name, name.replace("_", " ").title())
 
     def predict(self, records: list[dict], explain: bool = True) -> list[dict]:
         raw = pd.DataFrame(records)[config.RAW_FEATURES]

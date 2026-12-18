@@ -46,6 +46,20 @@ AssessFeatures = create_model(
 )
 
 
+def _check_required_present(data):
+    """Tolak form yang field wajibnya kosong dengan satu pesan Indonesia yang menyebut label-labelnya."""
+    feats = data.get("features") if isinstance(data, dict) else None
+    if isinstance(feats, dict):
+        missing = [FEATURE_LABELS[c] for c in config.REQUIRED_FEATURES if feats.get(c) is None]
+        if missing:
+            raise PydanticCustomError(
+                "required_fields_missing",
+                "Data wajib belum diisi ({count} field): {labels}",
+                {"count": len(missing), "labels": ", ".join(missing)},
+            )
+    return data
+
+
 class AssessRequest(BaseModel):
     features: AssessFeatures | None = None
     report_text: str | None = Field(None, min_length=1, max_length=40000)
@@ -54,17 +68,7 @@ class AssessRequest(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _required_fields_present(cls, data):
-        """Tolak form yang field wajibnya kosong dengan satu pesan Indonesia yang menyebut label-labelnya."""
-        feats = data.get("features") if isinstance(data, dict) else None
-        if isinstance(feats, dict):
-            missing = [FEATURE_LABELS[c] for c in config.REQUIRED_FEATURES if feats.get(c) is None]
-            if missing:
-                raise PydanticCustomError(
-                    "required_fields_missing",
-                    "Data wajib belum diisi ({count} field): {labels}",
-                    {"count": len(missing), "labels": ", ".join(missing)},
-                )
-        return data
+        return _check_required_present(data)
 
     @model_validator(mode="after")
     def _exactly_one_input(self):
@@ -169,3 +173,47 @@ class AssessResponse(BaseModel):
     extraction: Extraction | None
     prediction: Prediction
     recommendation: Recommendation
+
+
+# ---- Tahapan terpisah (ekstraksi -> ML -> DL -> ensemble -> memo) ----
+
+class ExtractRequest(BaseModel):
+    report_text: str = Field(..., min_length=1, max_length=40000)
+
+
+class ExtractResponse(BaseModel):
+    features: ProjectFeatures
+    extraction: Extraction
+    model: str | None = None   # nama model LLM yang dipakai
+
+
+class CompleteRequest(BaseModel):
+    features: AssessFeatures
+
+    @model_validator(mode="before")
+    @classmethod
+    def _required_fields_present(cls, data):
+        return _check_required_present(data)
+
+
+class CompleteResponse(BaseModel):
+    features: ProjectFeatures
+    extraction: Extraction
+
+
+class StageRequest(BaseModel):
+    features: ProjectFeatures
+
+
+class SingleModelPrediction(BaseModel):
+    model_version: str
+    algorithm: str
+    proba: dict[str, float]
+    label: str
+    risk_score: float
+
+
+class MemoRequest(BaseModel):
+    features: ProjectFeatures
+    assumed_fields: list[str] = []
+    use_llm: bool = True

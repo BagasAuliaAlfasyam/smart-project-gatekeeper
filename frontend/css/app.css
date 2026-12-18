@@ -171,6 +171,30 @@ textarea.paste { min-height: 130px; font: .875rem/1.45 var(--mono); resize: vert
 .prog-steps .mk { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #b9b3ab; display: grid; place-items: center; flex: none; }
 .prog-steps .done .mk { background: var(--go); border-color: var(--go); color: #fff; }
 .prog-steps .active .mk { border-color: var(--ink); border-top-color: transparent; animation: spin 0.9s linear infinite; }
+/* tracker tahapan AI end-to-end */
+.stages { padding: 0; }
+.stages .sh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--line-2); }
+.stages .sh h2 { font-size: 1rem; font-weight: 650; padding: 0; border: 0; }
+.stages .sh .tot { margin-left: auto; font-size: .8125rem; color: var(--muted); }
+.stage-list { list-style: none; margin: 0; padding: 4px 18px 8px; counter-reset: st; }
+.stage-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; padding: 9px 0; border-bottom: 1px solid var(--line-2); align-items: start; }
+.stage-list li:last-child { border-bottom: 0; }
+.stage-list .mk { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #b9b3ab; display: grid; place-items: center; margin-top: 1px; color: transparent; }
+.stage-list .mk .ic { width: 12px; height: 12px; stroke-width: 3; }
+.stage-list .lab { font-weight: 600; }
+.stage-list .ep { font: .75rem/1.3 var(--mono); color: var(--muted); margin-left: 8px; white-space: nowrap; }
+.stage-list .res { grid-column: 2 / 4; font-size: .875rem; color: var(--text); }
+.stage-list .res:empty { display: none; }
+.stage-list .st { font-size: .8125rem; font-weight: 600; white-space: nowrap; text-align: right; }
+.stage-list .st .t { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.stage-list li.s-waiting, .stage-list li.s-skipped { color: var(--muted); }
+.stage-list li.s-running .mk { border-color: var(--ink); border-top-color: transparent; animation: spin 0.9s linear infinite; }
+.stage-list li.s-done .mk { background: var(--go); border-color: var(--go); color: #fff; }
+.stage-list li.s-done .st { color: var(--go); }
+.stage-list li.s-failed .mk { background: var(--nogo); border-color: var(--nogo); color: #fff; }
+.stage-list li.s-failed .st, .stage-list li.s-failed .res { color: var(--nogo); }
+.memo-wait { padding: 22px 18px; }
+.memo-wait p { margin-top: 4px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .bar-indet { height: 4px; background: var(--line-2); border-radius: 2px; overflow: hidden; margin-top: 18px; }
 .bar-indet i { display: block; height: 100%; width: 35%; background: var(--ink); animation: slide 1.4s ease-in-out infinite; }

@@ -150,7 +150,7 @@ Satu proyek -> prediksi + memo gate. Isi **tepat salah satu**: `features` atau `
 
 - Mode form (`features`) selalu bisa dipakai; bila LLM tidak tersedia, memo dibuat dari template (`generated_by: "template"`).
 - Pada mode form, **32 field wajib harus terisi**; kekurangannya ditolak **422** dengan pesan Indonesia, mis. `"Data wajib belum diisi (2 field): Ukuran tim, Jenis kontrak"` (di `detail[0].msg`; `null` dianggap kosong). Field opsional boleh dihilangkan atau `null`; nilai yang diisi tetap divalidasi rentangnya. 5 field opsional "isi tipikal" (`Market_Volatility`, `Industry_Volatility`, `Seasonal_Risk_Factor`, `Organizational_Change_Frequency`, `Vendor_Reliability_Score`) yang kosong diisi nilai tipikal training dan masuk `assumed_fields` (sama seperti mode dokumen). 3 ordinal nullable yang kosong tetap `null` dan masuk `not_stated_fields`. `/predict` tidak berubah (tetap mewajibkan semua field kecuali 3 ordinal nullable).
-- Mode dokumen (`report_text`) membutuhkan Claude API: LLM mengekstrak atribut (nilai Rupiah dikonversi ke USD dengan `USD_IDR_RATE`, default 16000). Tanpa LLM -> **503**.
+- Mode dokumen (`report_text`) membutuhkan LLM (provider dapat dikonfigurasi, mis. Qwen lokal atau Claude): LLM mengekstrak atribut (nilai Rupiah dikonversi ke USD dengan `USD_IDR_RATE`, default 16000). Tanpa LLM -> **503**.
 - `use_llm: false` memaksa memo template.
 
 Response:
@@ -183,6 +183,31 @@ Response:
 - `priority` ∈ `Tinggi | Sedang | Rendah`. `gate_conditions` = syarat dengan tenggat (sebelum proposal dikirim, sebelum BA Negosiasi, atau paling lambat sebelum Handover Clarification); **kosong untuk `GO`**.
 - `retrieved` selalu menyertakan potongan knowledge base tentang kriteria keputusan gate; `sources` merujuk `retrieved[].id`.
 - `extraction` selalu terisi (mode form dan dokumen): `{"assumed_fields": [...], "not_stated_fields": [...], "project_name": "..." | null}`. `assumed_fields` = field yang kosong/tidak disebut dan diisi nilai tipikal training (tampilkan sebagai asumsi; mode form maksimal 5, mode dokumen sampai 37). `not_stated_fields` = ordinal nullable (`Tech_Environment_Stability`, `Change_Control_Maturity`, `Risk_Management_Maturity`) yang kosong dan dibiarkan `null`, bukan asumsi. `project_name` hanya terisi pada mode dokumen. `features` berisi nilai final yang dipakai model.
+
+### Alur bertahap (dipakai frontend)
+
+`/assess` menjalankan semuanya dalam satu panggilan. Halaman Gate memanggil tahapan yang sama sebagai endpoint terpisah secara berurutan, sehingga ML, DL, dan GenAI terlihat sebagai komponen terpisah yang saling tersambung:
+
+```
+ form:     POST /features/complete ──┐
+ dokumen:  POST /genai/extract     ──┴─> features ─> POST /ml/predict ─┐
+                                                    POST /dl/predict ─┴─> POST /ensemble/decide ─> POST /genai/memo
+```
+
+Semua endpoint di bawah membutuhkan model production (**503** bila belum ada). Hanya `/ensemble/decide` yang mencatat prediksi ke monitoring (`source: "assessment"`); `/ml/predict`, `/dl/predict`, dan `/genai/memo` tidak mencatat apa pun, sehingga satu asesmen dihitung satu kali. `/ensemble/decide` dan `/genai/memo` menghitung ulang ML + DL di server dari `features`; hasil tahap ML/DL dari browser tidak dipercaya, jadi keputusan tidak dapat dimanipulasi klien.
+
+| Endpoint | Body | Response |
+|---|---|---|
+| `POST /genai/extract` | `{"report_text": "..."}` (1 sampai 40000 karakter) | `{"features": {40 field}, "extraction": {assumed_fields, not_stated_fields, project_name}, "model": "<nama model LLM>"}` |
+| `POST /features/complete` | `{"features": {...}}` (aturan field wajib sama dengan `/assess`: **422** bila kurang) | `{"features": {40 field}, "extraction": {..., "project_name": null}}` |
+| `POST /ml/predict` | `{"features": {40 field lengkap}}` | `{"model_version", "algorithm": "Logistic Regression", "proba": {"Low","Medium","High","Critical"}, "label", "risk_score"}` |
+| `POST /dl/predict` | sama | sama, `"algorithm": "MLP (PyTorch)"` |
+| `POST /ensemble/decide` | `{"features": {...}}` | blok `Prediction` lengkap (proba ml/dl/ensemble, label, `risk_score`, `decision`, `decision_label`, `models_agree`, `drivers`) |
+| `POST /genai/memo` | `{"features": {...}, "assumed_fields": [...], "use_llm": true}` | blok `recommendation` seperti pada `/assess` |
+
+- `/genai/extract`: LLM tidak tersedia -> **503**; kuota panggilan LLM per jam habis -> **429**.
+- `risk_score` = P(High) + P(Critical). `/ml/predict` dan `/dl/predict` memakai definisi yang sama dengan blok `prediction` di `/assess`.
+- `/genai/memo`: bila kuota LLM habis, memo dibuat dari template dan `caveats[0]` menjelaskannya (sama seperti `/assess`).
 
 ---
 
@@ -328,7 +353,7 @@ Ditolak (HTTP 200): `{"accepted": false, "validation": {"passed": false, "errors
  "by_model_version": [{"model_version": "v001", "n": 183, "avg_risk_score": 0.6953}]}
 ```
 
-Setiap prediksi (`/predict`, `/assess`, simulasi) dicatat. `by_label`/`by_decision` hanya memuat kunci yang punya data.
+Setiap prediksi (`/predict`, `/assess`, `/ensemble/decide`, simulasi) dicatat. `by_label`/`by_decision` hanya memuat kunci yang punya data.
 
 ### `GET /monitoring/drift`
 

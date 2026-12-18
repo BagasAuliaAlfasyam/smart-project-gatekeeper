@@ -35,6 +35,14 @@ export const api = {
   health: () => request('/health'),
   schema: () => request('/meta/schema'),
   assess: (body) => request('/assess', { method: 'POST', json: body }),
+  // tahapan terpisah (dipanggil berurutan oleh halaman Gate)
+  genaiExtract: (report_text) => request('/genai/extract', { method: 'POST', json: { report_text } }),
+  featuresComplete: (features) => request('/features/complete', { method: 'POST', json: { features } }),
+  mlPredict: (features) => request('/ml/predict', { method: 'POST', json: { features } }),
+  dlPredict: (features) => request('/dl/predict', { method: 'POST', json: { features } }),
+  ensembleDecide: (features) => request('/ensemble/decide', { method: 'POST', json: { features } }),
+  genaiMemo: (features, assumed_fields, use_llm) =>
+    request('/genai/memo', { method: 'POST', json: { features, assumed_fields, use_llm } }),
   models: () => request('/models'),
   modelCard: (v) => request(`/models/${encodeURIComponent(v)}`),
   promote: (v) => request(`/models/${encodeURIComponent(v)}/promote`, { method: 'POST' }),

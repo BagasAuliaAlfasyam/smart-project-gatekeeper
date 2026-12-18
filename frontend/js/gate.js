@@ -224,11 +224,82 @@ export function mountGate(root) {
   }
 
   // ---------- jalankan ----------
-  let timer = null;
+  // Tahapan dipanggil berurutan dari browser: (ekstraksi | lengkapi field) -> ML -> DL -> ensemble -> memo.
+  const fmt2 = (v) => v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtSec = (ms) => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dtk`;
+  const STATUS_TEXT = { waiting: 'Menunggu', running: 'Berjalan', done: 'Selesai', failed: 'Gagal', skipped: 'Dilewati' };
+
+  function createTracker(defs) {
+    const st = defs.map((d) => ({ ...d, status: 'waiting', ms: 0, t0: 0, summary: '' }));
+    const rows = {};
+    const total = h('span', { class: 'tot tnum' });
+    const list = h('ol', { class: 'stage-list' });
+    st.forEach((d) => {
+      const r = {
+        li: h('li'), mk: h('span', { class: 'mk' }), lab: h('span', { class: 'lab' }, d.label),
+        ep: h('span', { class: 'ep' }, `POST /api${d.path}`), st: h('span', { class: 'st' }), res: h('div', { class: 'res' }),
+      };
+      r.li.append(r.mk, h('div', null, r.lab, r.ep), r.st, r.res);
+      rows[d.key] = r; list.append(r.li);
+    });
+    const el = h('div', { class: 'panel stages', role: 'group', 'aria-label': 'Tahapan AI end-to-end' },
+      h('div', { class: 'sh' }, h('h2', null, 'Tahapan AI end-to-end'),
+        h('span', { class: 'small muted' }, 'Setiap tahap adalah satu panggilan API terpisah'), total), list);
+    const t0 = Date.now();
+    let live = null;
+    const by = (key) => st.find((d) => d.key === key);
+
+    function draw(d) {
+      const r = rows[d.key];
+      r.li.className = `s-${d.status}`;
+      r.lab.textContent = d.label;
+      r.mk.replaceChildren(...(d.status === 'done' ? [icon('check')] : d.status === 'failed' ? [icon('x')] : []));
+      const ms = d.status === 'running' ? Date.now() - d.t0 : d.ms;
+      r.st.replaceChildren(...[STATUS_TEXT[d.status],
+        ['running', 'done', 'failed'].includes(d.status) ? h('span', { class: 't tnum' }, fmtSec(ms)) : null].filter(Boolean));
+      r.res.textContent = d.summary;
+    }
+    const tick = () => {
+      st.forEach((d) => { if (d.status === 'running') draw(d); });
+      total.textContent = `Berjalan ${fmtSec(Date.now() - t0)}`;
+    };
+    st.forEach(draw);
+    live = setInterval(tick, 100); tick();
+
+    return {
+      el,
+      relabel(key, label) { const d = by(key); d.label = label; draw(d); },
+      async run(key, fn, summarize) {
+        const d = by(key);
+        d.status = 'running'; d.t0 = Date.now(); draw(d);
+        try {
+          const res = await fn();
+          d.ms = Date.now() - d.t0; d.status = 'done'; d.summary = summarize(res); draw(d);
+          return res;
+        } catch (err) {
+          d.ms = Date.now() - d.t0; d.status = 'failed'; d.summary = err.message || 'Gagal'; draw(d);
+          throw err;
+        }
+      },
+      finish() {
+        clearInterval(live);
+        st.forEach((d) => { if (d.status === 'waiting') { d.status = 'skipped'; draw(d); } });
+        const failed = st.some((d) => d.status === 'failed');
+        total.textContent = `${failed ? 'Berhenti' : 'Selesai'} dalam ${fmtSec(Date.now() - t0)}`;
+      },
+    };
+  }
+
+  const modelSummary = (r) => {
+    const top = r.proba[r.label];
+    return `${r.label} ${pct(top, 1)} · skor risiko ${fmt2(r.risk_score)}`;
+  };
+
   async function run() {
     if (S.busy) return;
-    let payload;
-    if (S.mode === 'form') {
+    const isDoc = S.mode === 'doc';
+    let formFeatures = null, text = null;
+    if (!isDoc) {
       const { out, bad, first } = collectForm();
       if (bad.length) {
         markValid();
@@ -239,55 +310,79 @@ export function mountGate(root) {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true });
         return;
       }
-      payload = { features: out, use_llm: S.useLlm };
+      formFeatures = out;
     } else {
-      const text = buildReport();
+      text = buildReport();
       if (!text.trim()) { clear(resultBox).append(errorBox({ message: 'Unggah minimal satu berkas atau tempel teks dokumen dulu.' })); return; }
       if (text.length > MAX_CHARS) { clear(resultBox).append(errorBox({ message: `Teks ${fmtNum(text.length)} karakter, melebihi batas ${fmtNum(MAX_CHARS)}. Kurangi berkas atau potong teks.` })); return; }
-      payload = { report_text: text, use_llm: true };
     }
+    const useLlm = isDoc ? true : S.useLlm;
     S.busy = true; submit.disabled = true; submit.textContent = 'Sedang menilai...';
-    showProgress(payload);
+
+    const tracker = createTracker([
+      isDoc
+        ? { key: 'prep', label: 'GenAI · Ekstraksi dokumen', path: '/genai/extract' }
+        : { key: 'prep', label: 'Persiapan data · Lengkapi field opsional', path: '/features/complete' },
+      { key: 'ml', label: 'ML · Logistic Regression', path: '/ml/predict' },
+      { key: 'dl', label: 'DL · MLP (PyTorch)', path: '/dl/predict' },
+      { key: 'ens', label: 'Ensemble · Keputusan gate', path: '/ensemble/decide' },
+      { key: 'memo', label: 'GenAI · Memo gate (RAG)', path: '/genai/memo' },
+    ]);
+    const area = h('div', { class: 'stack', style: 'margin-top:16px', 'aria-live': 'polite' });
+    clear(resultBox).append(tracker.el, area);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
     try {
-      const res = await api.assess(payload);
-      stopProgress();
-      renderResult(res);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      // tahap 1: ekstraksi dokumen (GenAI) atau pelengkapan field form
+      const prep = isDoc
+        ? await tracker.run('prep', () => api.genaiExtract(text),
+          (r) => `${TOTAL_FIELDS} atribut, ${r.extraction.assumed_fields.length} diasumsikan${r.model ? ' · ' + r.model : ''}`)
+        : await tracker.run('prep', () => api.featuresComplete(formFeatures),
+          (r) => `${TOTAL_FIELDS} atribut, ${r.extraction.assumed_fields.length} diasumsikan`);
+      const { features, extraction } = prep;
+
+      // ML dan DL: dua panggilan terpisah, dijalankan paralel
+      await Promise.all([
+        tracker.run('ml', () => api.mlPredict(features), modelSummary).then((r) => tracker.relabel('ml', `ML · ${r.algorithm}`)),
+        tracker.run('dl', () => api.dlPredict(features), modelSummary).then((r) => tracker.relabel('dl', `DL · ${r.algorithm}`)),
+      ]);
+
+      // ensemble: server menghitung ulang ML + DL dari fitur lalu memutuskan
+      const prediction = await tracker.run('ens', () => api.ensembleDecide(features),
+        (p) => `${DECISION[p.decision].label} · skor risiko ${fmt2(p.risk_score.ensemble)} · ML dan DL ${p.models_agree ? 'sepakat' : 'berbeda pendapat'}`);
+      const memoSlot = h('div');
+      const res = { input_mode: isDoc ? 'text' : 'form', features, extraction, prediction };
+      clear(area).append(...renderDecision(res, memoSlot));
+      memoSlot.append(h('div', { class: 'panel memo', role: 'status' }, h('div', { class: 'ph' }, 'Memo gate'),
+        h('div', { class: 'memo-wait' }, h('strong', null, 'Memo gate sedang disusun…'),
+          h('p', { class: 'small muted' }, useLlm ? 'LLM menyusun memo dengan rujukan knowledge base. Keputusan di atas sudah final dan tidak berubah.' : 'Memo disusun dari template dan knowledge base.'),
+          h('div', { class: 'bar-indet' }, h('i')))));
+
+      // memo GenAI (RAG): kegagalan di sini tidak membatalkan keputusan
+      try {
+        const rec = await tracker.run('memo', () => api.genaiMemo(features, extraction.assumed_fields, useLlm),
+          (r) => (r.generated_by === 'llm' ? `Disusun LLM${r.model ? ' · ' + r.model : ''}` : 'Disusun dari template') + ` · ${r.retrieved.length} rujukan KB`);
+        clear(memoSlot).append(memoPanel(rec));
+      } catch (err) {
+        clear(memoSlot).append(h('div', { class: 'panel memo' }, h('div', { class: 'ph' }, 'Memo gate'),
+          h('div', { class: 'pb' }, errorBox(err, h('div', { class: 'small', style: 'margin-top:6px' }, 'Memo gagal disusun. Keputusan gate di atas tetap berlaku; coba nilai ulang untuk mendapatkan memo.')))));
+      }
       window.dispatchEvent(new Event('nw:health'));
     } catch (err) {
-      stopProgress();
+      // kegagalan sebelum keputusan tersedia: berhenti dan tampilkan galatnya
       const extra = err.status === 503 ? h('div', { class: 'small', style: 'margin-top:6px' },
-        S.mode === 'doc' ? 'Mode dokumen butuh LLM. Gunakan mode form, atau aktifkan LLM di server.' : 'Model production belum tersedia. Buka MLOps lalu jalankan pipeline.') : null;
-      clear(resultBox).append(errorBox(err, extra));
-    } finally { S.busy = false; submit.disabled = false; submit.textContent = 'Nilai proyek'; }
-  }
-  function stopProgress() { clearInterval(timer); timer = null; }
-  function showProgress(payload) {
-    const llm = payload.use_llm;
-    const steps = [
-      ...(payload.report_text ? ['Mengekstrak 40 atribut dari dokumen'] : ['Memvalidasi 40 atribut proyek']),
-      'Menjalankan model ML dan DL, menghitung ensemble dan faktor risiko',
-      'Mengambil rujukan dari knowledge base',
-      llm ? 'Menyusun memo gate dengan LLM' : 'Menyusun memo gate dari template',
-    ];
-    const lis = steps.map((s) => h('li', null, h('span', { class: 'mk' }), s));
-    const elapsed = h('span', { class: 'tnum' }, '0');
-    const note = h('p', { class: 'muted' }, llm ? 'Dengan LLM aktif, proses biasanya 1 sampai 2 menit. Mohon tunggu, halaman tidak perlu dimuat ulang.' : 'Tanpa LLM prosesnya beberapa detik.');
-    clear(resultBox).append(h('div', { class: 'panel progress', role: 'status' },
-      h('h2', null, 'Menilai proyek...'), h('p', null, 'Berjalan ', elapsed, ' detik. Tahap di bawah adalah perkiraan urutan di server.'), note,
-      h('ul', { class: 'prog-steps' }, lis), h('div', { class: 'bar-indet' }, h('i'))));
-    const t0 = Date.now();
-    const tick = () => {
-      const s = (Date.now() - t0) / 1000; elapsed.textContent = Math.floor(s);
-      const idx = llm ? Math.min(steps.length - 1, s < 3 ? 0 : s < 6 ? 1 : s < 9 ? 2 : 3) : Math.min(steps.length - 1, Math.floor(s / 1.2));
-      lis.forEach((li, i) => { li.className = i < idx ? 'done' : i === idx ? 'active' : ''; if (i < idx) li.firstChild.replaceChildren(icon('check')); });
-    };
-    tick(); timer = setInterval(tick, 400);
+        isDoc ? 'Mode dokumen butuh LLM. Gunakan mode form, atau aktifkan LLM di server.' : 'Model production belum tersedia. Buka MLOps lalu jalankan pipeline.') : null;
+      clear(area).append(errorBox(err, extra));
+    } finally {
+      tracker.finish();
+      S.busy = false; submit.disabled = false; submit.textContent = 'Nilai proyek';
+    }
   }
 
   // ---------- hasil ----------
-  function renderResult(res) {
-    const p = res.prediction, rec = res.recommendation, ex = res.extraction;
+  // Mengembalikan elemen-elemen hasil keputusan; memo diisi terpisah di `memoSlot` begitu tahap memo selesai.
+  function renderDecision(res, memoSlot) {
+    const p = res.prediction, ex = res.extraction;
     const dec = DECISION[p.decision];
     const out = h('div', { class: 'stack' });
 
@@ -336,7 +431,7 @@ export function mountGate(root) {
       h('div', { class: 'panel' }, h('h2', null, 'Faktor penentu risiko'), h('div', { class: 'pb' }, drivers(p))));
 
     // memo
-    out.append(memoPanel(res));
+    out.append(memoSlot);
 
     // fitur
     out.append(h('details', { class: 'panel grp', style: 'padding:0' },
@@ -344,7 +439,7 @@ export function mountGate(root) {
       h('div', { class: 'pb' }, h('div', { class: 'feat-grid' }, Object.entries(res.features).map(([k, v]) =>
         h('div', { class: assumed.includes(k) ? 'asm' : '' }, h('span', null, labelOf(k)), h('span', { class: 'tnum' }, v == null ? '(kosong)' : String(v))))))));
 
-    clear(resultBox).append(out);
+    return Array.from(out.childNodes);
   }
   const WHY = {
     GO: 'Risiko rendah. Proposal dapat dilanjutkan ke klien.',
@@ -395,8 +490,8 @@ export function mountGate(root) {
       h('p', { class: 'small muted', style: 'margin-bottom:6px' }, 'Perubahan skor risiko bila fitur diganti nilai tipikal data training (occlusion).'),
       sat ? h('p', { class: 'small', style: 'margin-bottom:6px' }, 'Prediksi sudah jenuh (probabilitas mendekati 0 atau 1), sehingga selisih skor kecil.') : null, ul);
   }
-  function memoPanel(res) {
-    const rec = res.recommendation, r = rec.report;
+  function memoPanel(rec) {
+    const r = rec.report;
     const kbEls = {};
     const jump = (id) => { const e = kbEls[id]; if (!e) return; e.open = true; e.classList.add('hl'); e.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => e.classList.remove('hl'), 1800); };
     const srcChips = (arr) => h('div', { class: 'chips', style: 'margin-top:4px' }, (arr || []).map((s) => h('button', { class: 'chip src', title: 'Lihat potongan knowledge base', onclick: () => jump(s) }, s)));
