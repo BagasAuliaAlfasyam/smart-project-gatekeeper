@@ -1,0 +1,541 @@
+{
+ "numeric": {
+  "Team_Size": {
+   "min": 1,
+   "max": 500,
+   "label": "Ukuran tim",
+   "typical": 13.0,
+   "required": true,
+   "source": "Project Effort Estimation"
+  },
+  "Project_Budget_USD": {
+   "min": 10000,
+   "max": 100000000,
+   "label": "Anggaran proyek (USD)",
+   "typical": 1015682.72,
+   "required": true,
+   "source": "BoQ V1.2"
+  },
+  "Estimated_Timeline_Months": {
+   "min": 1,
+   "max": 120,
+   "label": "Estimasi durasi (bulan)",
+   "typical": 17.0,
+   "required": true,
+   "source": "Project Effort Estimation"
+  },
+  "Complexity_Score": {
+   "min": 1,
+   "max": 10,
+   "label": "Skor kompleksitas (1-10)",
+   "typical": 6.03,
+   "required": true,
+   "source": "BRD"
+  },
+  "Stakeholder_Count": {
+   "min": 1,
+   "max": 200,
+   "label": "Jumlah stakeholder",
+   "typical": 11.0,
+   "required": true,
+   "source": "BRD"
+  },
+  "Past_Similar_Projects": {
+   "min": 0,
+   "max": 100,
+   "label": "Jumlah proyek serupa sebelumnya",
+   "typical": 2.0,
+   "required": true,
+   "source": "Project Mgt Assessment Matriks"
+  },
+  "External_Dependencies_Count": {
+   "min": 0,
+   "max": 50,
+   "label": "Jumlah dependency eksternal",
+   "typical": 3.0,
+   "required": true,
+   "source": "BRD"
+  },
+  "Vendor_Reliability_Score": {
+   "min": 0,
+   "max": 1,
+   "label": "Skor keandalan vendor (0-1)",
+   "typical": 0.73,
+   "required": false,
+   "source": "Struktur Organisasi Proyek & CV"
+  },
+  "Geographical_Distribution": {
+   "min": 1,
+   "max": 5,
+   "label": "Sebaran geografis tim (1-5)",
+   "typical": 3.0,
+   "required": true,
+   "source": "Struktur Organisasi Proyek & CV"
+  },
+  "Market_Volatility": {
+   "min": 0,
+   "max": 1,
+   "label": "Volatilitas pasar (0-1)",
+   "typical": 0.5,
+   "required": false,
+   "source": "Analisa Balance Scorecard (opsional)"
+  },
+  "Integration_Complexity": {
+   "min": 1,
+   "max": 10,
+   "label": "Kompleksitas integrasi (1-10)",
+   "typical": 5.625,
+   "required": true,
+   "source": "BRD"
+  },
+  "Resource_Availability": {
+   "min": 0,
+   "max": 1,
+   "label": "Ketersediaan resource (0-1)",
+   "typical": 0.65,
+   "required": true,
+   "source": "Struktur Organisasi Proyek & CV"
+  },
+  "Organizational_Change_Frequency": {
+   "min": 0,
+   "max": 20,
+   "label": "Frekuensi perubahan organisasi",
+   "typical": 0.96,
+   "required": false,
+   "source": "Analisa Balance Scorecard (opsional)"
+  },
+  "Cross_Functional_Dependencies": {
+   "min": 0,
+   "max": 50,
+   "label": "Jumlah dependency lintas fungsi",
+   "typical": 4.0,
+   "required": true,
+   "source": "BRD"
+  },
+  "Previous_Delivery_Success_Rate": {
+   "min": 0,
+   "max": 1,
+   "label": "Tingkat keberhasilan delivery sebelumnya (0-1)",
+   "typical": 0.77,
+   "required": true,
+   "source": "Project Mgt Assessment Matriks"
+  },
+  "Project_Start_Month": {
+   "min": 1,
+   "max": 12,
+   "label": "Bulan mulai proyek (1-12)",
+   "typical": 6.0,
+   "required": true,
+   "source": "TOR Klien"
+  },
+  "Seasonal_Risk_Factor": {
+   "min": 0.5,
+   "max": 2,
+   "label": "Faktor risiko musiman",
+   "typical": 1.0,
+   "required": false,
+   "source": "Analisa Balance Scorecard (opsional)"
+  }
+ },
+ "ordinal": {
+  "Team_Experience_Level": {
+   "levels": [
+    "Junior",
+    "Mixed",
+    "Senior",
+    "Expert"
+   ],
+   "label": "Pengalaman tim",
+   "typical": "Mixed",
+   "nullable": false,
+   "required": true,
+   "source": "Struktur Organisasi Proyek & CV"
+  },
+  "Requirement_Stability": {
+   "levels": [
+    "Volatile",
+    "Moderate",
+    "Stable"
+   ],
+   "label": "Stabilitas requirement",
+   "typical": "Moderate",
+   "nullable": false,
+   "required": true,
+   "source": "BRD"
+  },
+  "Regulatory_Compliance_Level": {
+   "levels": [
+    "Low",
+    "Medium",
+    "High",
+    "Critical"
+   ],
+   "label": "Tingkat kepatuhan regulasi",
+   "typical": "Medium",
+   "nullable": false,
+   "required": true,
+   "source": "TOR Klien"
+  },
+  "Technology_Familiarity": {
+   "levels": [
+    "New",
+    "Familiar",
+    "Expert"
+   ],
+   "label": "Kesiapan/keakraban teknologi",
+   "typical": "Familiar",
+   "nullable": false,
+   "required": true,
+   "source": "Project Mgt Assessment Matriks"
+  },
+  "Stakeholder_Engagement_Level": {
+   "levels": [
+    "Poor",
+    "Low",
+    "Medium",
+    "High",
+    "Excellent"
+   ],
+   "label": "Keterlibatan stakeholder",
+   "typical": "Low",
+   "nullable": false,
+   "required": true,
+   "source": "Laporan Visiting Customer / BA Rapat Penjelasan"
+  },
+  "Executive_Sponsorship": {
+   "levels": [
+    "Weak",
+    "Moderate",
+    "Strong"
+   ],
+   "label": "Sponsor eksekutif",
+   "typical": "Moderate",
+   "nullable": false,
+   "required": true,
+   "source": "Laporan Visiting Customer / BA Rapat Penjelasan"
+  },
+  "Priority_Level": {
+   "levels": [
+    "Low",
+    "Medium",
+    "High",
+    "Critical"
+   ],
+   "label": "Prioritas proyek",
+   "typical": "Critical",
+   "nullable": false,
+   "required": true,
+   "source": "TOR Klien"
+  },
+  "Project_Manager_Experience": {
+   "levels": [
+    "Junior PM",
+    "Mid-level PM",
+    "Senior PM",
+    "Certified PM"
+   ],
+   "label": "Pengalaman Project Manager",
+   "typical": "Senior PM",
+   "nullable": false,
+   "required": true,
+   "source": "Struktur Organisasi Proyek & CV"
+  },
+  "Org_Process_Maturity": {
+   "levels": [
+    "Ad-hoc",
+    "Defined",
+    "Managed",
+    "Optimizing"
+   ],
+   "label": "Kematangan proses organisasi",
+   "typical": "Managed",
+   "nullable": false,
+   "required": true,
+   "source": "Project Mgt Assessment Matriks"
+  },
+  "Data_Security_Requirements": {
+   "levels": [
+    "Low",
+    "Medium",
+    "High",
+    "Strict"
+   ],
+   "label": "Tuntutan keamanan data",
+   "typical": "High",
+   "nullable": false,
+   "required": true,
+   "source": "TOR Klien"
+  },
+  "Key_Stakeholder_Availability": {
+   "levels": [
+    "Poor",
+    "Limited",
+    "Moderate",
+    "Good",
+    "Excellent"
+   ],
+   "label": "Ketersediaan stakeholder kunci",
+   "typical": "Moderate",
+   "nullable": false,
+   "required": true,
+   "source": "Laporan Visiting Customer / BA Rapat Penjelasan"
+  },
+  "Tech_Environment_Stability": {
+   "levels": [
+    "Legacy/Unstable",
+    "Mixed",
+    "Modern/Stable"
+   ],
+   "label": "Stabilitas lingkungan teknologi",
+   "typical": "Modern/Stable",
+   "nullable": true,
+   "required": false,
+   "source": "Project Mgt Assessment Matriks"
+  },
+  "Resource_Contention_Level": {
+   "levels": [
+    "Low",
+    "Medium",
+    "High"
+   ],
+   "label": "Tingkat rebutan resource",
+   "typical": "Low",
+   "nullable": false,
+   "required": true,
+   "source": "Struktur Organisasi Proyek & CV"
+  },
+  "Industry_Volatility": {
+   "levels": [
+    "Stable",
+    "Moderate",
+    "High",
+    "Extreme"
+   ],
+   "label": "Volatilitas industri",
+   "typical": "Moderate",
+   "nullable": false,
+   "required": false,
+   "source": "Analisa Balance Scorecard (opsional)"
+  },
+  "Client_Experience_Level": {
+   "levels": [
+    "First-time",
+    "Occasional",
+    "Regular",
+    "Strategic"
+   ],
+   "label": "Pengalaman klien",
+   "typical": "Occasional",
+   "nullable": false,
+   "required": true,
+   "source": "Laporan Visiting Customer / BA Rapat Penjelasan"
+  },
+  "Change_Control_Maturity": {
+   "levels": [
+    "Basic",
+    "Formal",
+    "Advanced"
+   ],
+   "label": "Kematangan change control",
+   "typical": "Formal",
+   "nullable": true,
+   "required": false,
+   "source": "Project Mgt Assessment Matriks"
+  },
+  "Risk_Management_Maturity": {
+   "levels": [
+    "Basic",
+    "Formal",
+    "Advanced"
+   ],
+   "label": "Kematangan manajemen risiko",
+   "typical": "Basic",
+   "nullable": true,
+   "required": false,
+   "source": "Project Mgt Assessment Matriks"
+  },
+  "Documentation_Quality": {
+   "levels": [
+    "Poor",
+    "Basic",
+    "Good",
+    "Excellent"
+   ],
+   "label": "Kualitas dokumentasi",
+   "typical": "Basic",
+   "nullable": false,
+   "required": true,
+   "source": "Project Mgt Assessment Matriks"
+  },
+  "Team_Colocation": {
+   "levels": [
+    "Fully Remote",
+    "Hybrid",
+    "Partially Colocated",
+    "Fully Colocated"
+   ],
+   "label": "Kolokasi tim",
+   "typical": "Hybrid",
+   "nullable": false,
+   "required": true,
+   "source": "Struktur Organisasi Proyek & CV"
+  }
+ },
+ "nominal": {
+  "Project_Type": {
+   "levels": [
+    "IT",
+    "Construction",
+    "R&D",
+    "Manufacturing",
+    "Marketing",
+    "Healthcare"
+   ],
+   "label": "Jenis proyek",
+   "typical": "IT",
+   "required": true,
+   "source": "TOR Klien"
+  },
+  "Methodology_Used": {
+   "levels": [
+    "Agile",
+    "Scrum",
+    "Waterfall",
+    "Kanban",
+    "Hybrid"
+   ],
+   "label": "Metodologi",
+   "typical": "Agile",
+   "required": true,
+   "source": "TOR Klien"
+  },
+  "Funding_Source": {
+   "levels": [
+    "External",
+    "Internal",
+    "Mixed",
+    "Government"
+   ],
+   "label": "Sumber pendanaan",
+   "typical": "External",
+   "required": true,
+   "source": "TOR Klien"
+  },
+  "Contract_Type": {
+   "levels": [
+    "Time & Materials",
+    "Fixed-Price",
+    "Cost-Plus",
+    "Hybrid"
+   ],
+   "label": "Jenis kontrak",
+   "typical": "Time & Materials",
+   "required": true,
+   "source": "BoQ V1.2"
+  }
+ },
+ "groups": [
+  {
+   "title": "Profil Proyek",
+   "fields": [
+    "Project_Type",
+    "Project_Budget_USD",
+    "Estimated_Timeline_Months",
+    "Team_Size",
+    "Methodology_Used",
+    "Priority_Level",
+    "Project_Start_Month",
+    "Seasonal_Risk_Factor"
+   ]
+  },
+  {
+   "title": "Kontrak & Pendanaan",
+   "fields": [
+    "Contract_Type",
+    "Funding_Source"
+   ]
+  },
+  {
+   "title": "Klien & Stakeholder",
+   "fields": [
+    "Client_Experience_Level",
+    "Stakeholder_Count",
+    "Stakeholder_Engagement_Level",
+    "Key_Stakeholder_Availability",
+    "Executive_Sponsorship"
+   ]
+  },
+  {
+   "title": "Scope & Kompleksitas",
+   "fields": [
+    "Requirement_Stability",
+    "Complexity_Score",
+    "Integration_Complexity",
+    "Documentation_Quality",
+    "Regulatory_Compliance_Level",
+    "Data_Security_Requirements"
+   ]
+  },
+  {
+   "title": "Kapabilitas Tim",
+   "fields": [
+    "Team_Experience_Level",
+    "Project_Manager_Experience",
+    "Past_Similar_Projects",
+    "Previous_Delivery_Success_Rate",
+    "Resource_Availability",
+    "Resource_Contention_Level",
+    "Team_Colocation",
+    "Geographical_Distribution"
+   ]
+  },
+  {
+   "title": "Teknologi & Dependency",
+   "fields": [
+    "Technology_Familiarity",
+    "Tech_Environment_Stability",
+    "External_Dependencies_Count",
+    "Cross_Functional_Dependencies",
+    "Vendor_Reliability_Score"
+   ]
+  },
+  {
+   "title": "Organisasi & Pasar",
+   "fields": [
+    "Org_Process_Maturity",
+    "Change_Control_Maturity",
+    "Risk_Management_Maturity",
+    "Organizational_Change_Frequency",
+    "Market_Volatility",
+    "Industry_Volatility"
+   ]
+  }
+ ],
+ "optional_features": [
+  "Market_Volatility",
+  "Industry_Volatility",
+  "Seasonal_Risk_Factor",
+  "Organizational_Change_Frequency",
+  "Vendor_Reliability_Score",
+  "Tech_Environment_Stability",
+  "Change_Control_Maturity",
+  "Risk_Management_Maturity"
+ ],
+ "classes": [
+  "Low",
+  "Medium",
+  "High",
+  "Critical"
+ ],
+ "decision_map": {
+  "Low": "GO",
+  "Medium": "GO_BERSYARAT",
+  "High": "NO_GO",
+  "Critical": "NO_GO"
+ },
+ "decision_labels": {
+  "GO": "GO",
+  "GO_BERSYARAT": "GO Bersyarat",
+  "NO_GO": "NO-GO"
+ }
+}

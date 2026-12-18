@@ -1,0 +1,287 @@
+{
+ "input_mode": "text",
+ "features": {
+  "Team_Size": 16.0,
+  "Project_Budget_USD": 1497675.01,
+  "Estimated_Timeline_Months": 19.0,
+  "Complexity_Score": 6.73,
+  "Stakeholder_Count": 15.0,
+  "Past_Similar_Projects": 3.0,
+  "External_Dependencies_Count": 5.0,
+  "Vendor_Reliability_Score": 0.37,
+  "Geographical_Distribution": 5.0,
+  "Market_Volatility": 0.37,
+  "Integration_Complexity": 3.58,
+  "Resource_Availability": 0.98,
+  "Organizational_Change_Frequency": 1.01,
+  "Cross_Functional_Dependencies": 4.0,
+  "Previous_Delivery_Success_Rate": 0.62,
+  "Project_Start_Month": 11.0,
+  "Seasonal_Risk_Factor": 1.1,
+  "Team_Experience_Level": "Senior",
+  "Requirement_Stability": "Moderate",
+  "Regulatory_Compliance_Level": "Low",
+  "Technology_Familiarity": "Expert",
+  "Stakeholder_Engagement_Level": "High",
+  "Executive_Sponsorship": "Weak",
+  "Priority_Level": "High",
+  "Project_Manager_Experience": "Senior PM",
+  "Org_Process_Maturity": "Managed",
+  "Data_Security_Requirements": "High",
+  "Key_Stakeholder_Availability": "Limited",
+  "Tech_Environment_Stability": "Modern/Stable",
+  "Resource_Contention_Level": "Low",
+  "Industry_Volatility": "Moderate",
+  "Client_Experience_Level": "Strategic",
+  "Change_Control_Maturity": "Formal",
+  "Risk_Management_Maturity": "Formal",
+  "Documentation_Quality": "Good",
+  "Team_Colocation": "Hybrid",
+  "Project_Type": "IT",
+  "Methodology_Used": "Scrum",
+  "Funding_Source": "Government",
+  "Contract_Type": "Time & Materials"
+ },
+ "extraction": {
+  "assumed_fields": [],
+  "not_stated_fields": [],
+  "project_name": "Portal Layanan Terpadu Warga"
+ },
+ "prediction": {
+  "model_version": "v001",
+  "ml_algorithm": "logistic_regression",
+  "classes": [
+   "Low",
+   "Medium",
+   "High",
+   "Critical"
+  ],
+  "proba": {
+   "ml": {
+    "Low": 0.6758,
+    "Medium": 0.3219,
+    "High": 0.0023,
+    "Critical": 0.0
+   },
+   "dl": {
+    "Low": 0.6437,
+    "Medium": 0.339,
+    "High": 0.0153,
+    "Critical": 0.0019
+   },
+   "ensemble": {
+    "Low": 0.6597,
+    "Medium": 0.3305,
+    "High": 0.0088,
+    "Critical": 0.001
+   }
+  },
+  "label_ml": "Low",
+  "label_dl": "Low",
+  "label": "Low",
+  "confidence": 0.6597,
+  "risk_score": {
+   "ml": 0.0023,
+   "dl": 0.0173,
+   "ensemble": 0.0098
+  },
+  "decision": "GO",
+  "decision_label": "GO",
+  "models_agree": true,
+  "drivers": [
+   {
+    "feature": "Stakeholder_Engagement_Level",
+    "label": "Keterlibatan stakeholder",
+    "value": "High",
+    "typical_value": "Low",
+    "impact": -0.0159,
+    "direction": "menurunkan risiko"
+   },
+   {
+    "feature": "Technology_Familiarity",
+    "label": "Kesiapan/keakraban teknologi",
+    "value": "Expert",
+    "typical_value": "Familiar",
+    "impact": -0.015,
+    "direction": "menurunkan risiko"
+   },
+   {
+    "feature": "Client_Experience_Level",
+    "label": "Pengalaman klien",
+    "value": "Strategic",
+    "typical_value": "Occasional",
+    "impact": -0.0138,
+    "direction": "menurunkan risiko"
+   },
+   {
+    "feature": "Team_Experience_Level",
+    "label": "Pengalaman tim",
+    "value": "Senior",
+    "typical_value": "Mixed",
+    "impact": -0.009,
+    "direction": "menurunkan risiko"
+   },
+   {
+    "feature": "Resource_Availability",
+    "label": "Ketersediaan resource (0-1)",
+    "value": 0.98,
+    "typical_value": 0.65,
+    "impact": -0.0088,
+    "direction": "menurunkan risiko"
+   },
+   {
+    "feature": "Risk_Management_Maturity",
+    "label": "Kematangan manajemen risiko",
+    "value": "Formal",
+    "typical_value": "Basic",
+    "impact": -0.0078,
+    "direction": "menurunkan risiko"
+   }
+  ]
+ },
+ "recommendation": {
+  "generated_by": "llm",
+  "model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+  "report": {
+   "executive_summary": "Berdasarkan hasil model prediktif (logistic regression dan deep learning), proyek ini diklasifikasikan sebagai risiko Low dengan keputusan GO (confidence ensemble 0.6597). Model kedua sepakat pada klasifikasi Low, dengan skor risiko ensemble hanya 0.0098. Meskipun keputusan akhir adalah GO, terdapat beberapa area waspada — terutama sponsor eksekutif yang lemah dan ketersediaan stakeholder kunci yang terbatas — yang perlu dipantau selama tahap delivery.",
+   "key_issues": [
+    {
+     "issue": "Executive Sponsorship lemah di sisi klien",
+     "evidence": "Field Executive_Sponsorship bernilai 'Weak'. Knowledge base [06_klien_stakeholder_sponsor#1] menyatakan tanpa sponsor eksekutif, hambatan tidak ada yang menyelesaikan sehingga keputusan tertunda dan proyek molor."
+    },
+    {
+     "issue": "Ketersediaan stakeholder kunci terbatas",
+     "evidence": "Field Key_Stakeholder_Availability bernilai 'Limited' dengan 15 stakeholder dan keterlibatan yang dikategorikan High. Knowledge base [06_klien_stakeholder_sponsor#1] mencatat pengambil keputusan kunci sulit dihubungi sebagai tanda risiko yang memicu perubahan lingkup."
+    },
+    {
+     "issue": "Skor kerentanan vendor dan kompleksitas eksternal cukup tinggi",
+     "evidence": "Vendor_Reliability_Score 0.37 (skala 0–1, di bawah rata-rata tipikal), External_Dependencies_Count 5, dan Integration_Complexity 3.58. Knowledge base [04_kesiapan_teknologi_kompleksitas#2] mensyaratkan PoC/spike dan inventarisasi titik integrasi sebelum harga dan jadwal dikunci."
+    },
+    {
+     "issue": "Tingkat keberhasilan delivery sebelumnya moderat",
+     "evidence": "Previous_Delivery_Success_Rate 0.62 (62%). Knowledge base [05_kapabilitas_tim_dan_pm#1] menyoroti tingkat keberhasilan delivery sebelumnya sebagai indikator kapabilitas; angka 62% menunjukkan ruang perbaikan signifikan."
+    }
+   ],
+   "gate_conditions": [],
+   "recommendations": [
+    {
+     "action": "Lakukan proof of concept (PoC) pada komponen dengan integrasi paling berisiko (sistem eksternal dan vendor pihak ketiga) sebelum harga dan jadwal dikunci dalam kontrak T&M.",
+     "priority": "Tinggi",
+     "owner": "Technical Lead / Solution Architect",
+     "timeframe": "Sebelum pengiriman proposal teknis ke klien",
+     "rationale": "Vendor_Reliability_Score rendah (0.37) dengan 5 dependensi eksternal dan Integration_Complexity 3.58 meningkatkan risiko kegagalan integrasi.",
+     "sources": [
+      "04_kesiapan_teknologi_kompleksitas#2",
+      "04_kesiapan_teknologi_kompleksitas#4"
+     ]
+    },
+    {
+     "action": "Inventarisasi semua titik integrasi: pemilik sistem, format data, dan ketersediaan lingkungan uji; mintai akses ke lingkungan klien dan dokumentasi sistem lama sebelum kontrak ditandatangani.",
+     "priority": "Tinggi",
+     "owner": "Solution Architect & PM",
+     "timeframe": "Sebelum kontrak T&M ditandatangani",
+     "rationale": "Dengan 5 dependensi eksternal dan kompleksitas integrasi 3.58, tanpa pemetaan lengkap risiko rework dan jadwal molor meningkat.",
+     "sources": [
+      "04_kesiapan_teknologi_kompleksitas#2"
+     ]
+    },
+    {
+     "action": "Minta penunjukan sponsor eksekutif di sisi klien dan pastikan jadwal keterlibatan stakeholder kunci terdokumentasi dalam project charter.",
+     "priority": "Tinggi",
+     "owner": "Chief Divisi / Account Executive",
+     "timeframe": "Sebelum kickoff meeting / sebelum kontrak efektif",
+     "rationale": "Executive_Sponsorship 'Weak' dan Key_Stakeholder_Availability 'Limited' berisiko memperlambat keputusan dan memicu perubahan lingkup, sebagaimana diidentifikasi knowledge base.",
+     "sources": [
+      "06_klien_stakeholder_sponsor#1"
+     ]
+    },
+    {
+     "action": "Susun struktur organisasi proyek yang sesuai dengan SDM yang benar-benar tersedia dan tetapkan anggota kunci sebelum delivery dimulai.",
+     "priority": "Sedang",
+     "owner": "Project Manager (Senior PM)",
+     "timeframe": "Sebelum project kickoff",
+     "rationale": "Tim hybrid tersebar di 5 lokasi geografis dengan 16 anggota; Previous_Delivery_Success_Rate 62% menunjukkan perlunya kejelasan peran dan tanggung jawab.",
+     "sources": [
+      "05_kapabilitas_tim_dan_pm#1"
+     ]
+    },
+    {
+     "action": "Rencanakan pendampingan/pelatihan untuk teknologi baru yang digunakan dalam proyek, terutama terkait komponen yang dinilai berisiko dalam PoC.",
+     "priority": "Rendah",
+     "owner": "Technical Lead / HR Learning & Development",
+     "timeframe": "Paling lambat 2 minggu setelah kickoff",
+     "rationale": "Meskipun Technology_Familiarity 'Expert', kompleksitas 6.73 dan integrasi spesifik klien mungkin membutuhkan penyesuaian pengetahuan.",
+     "sources": [
+      "04_kesiapan_teknologi_kompleksitas#2"
+     ]
+    }
+   ],
+   "kpis_to_monitor": [
+    "Status PoC: selesai, berhasil, atau gagal (sebelum kontrak kunci)",
+    "Selisih estimasi awal dengan hasil tinjauan teknis",
+    "Jumlah dan status integrasi eksternal yang terverifikasi",
+    "Kepala sponsor eksekutif klien: teridentifikasi dan aktif terlibat dalam 30 hari pertama",
+    "Tingkat keberhasilan milestone delivery per sprint (target >80% untuk mengoreksi rate historis 62%)"
+   ],
+   "caveats": [
+    "Confidence model relatif moderat (ensemble 0.6597); probabilitas Medium masih 33% sehingga keputusan GO tidak mengabaikan kemungkinan proyek berkembang ke risiko Medium.",
+    "Kedua model (ML dan DL) sepakat pada klasifikasi Low (models_agree: true) — tidak ada ketidaksepakatan antar model.",
+    "Tidak ada asumsi data yang dinyatakan (field_asumsi: kosong), namun Vendor_Reliability_Score 0.37 dan Previous_Delivery_Success_Rate 0.62 berada di bawah ambang ideal sehingga menjadi watch item meskipun klasifikasi keseluruhan tetap Low.",
+    "Panduan knowledge base ini merupakan praktik umum, bukan SOP resmi perusahaan [01_kriteria_keputusan_gate#1]."
+   ]
+  },
+  "retrieved": [
+   {
+    "id": "04_kesiapan_teknologi_kompleksitas#2",
+    "source": "04_kesiapan_teknologi_kompleksitas.md",
+    "title": "Kesiapan Teknologi dan Kompleksitas",
+    "section": "Mitigasi sebelum serah terima ke delivery",
+    "text": "- Lakukan proof of concept (PoC) atau spike pada bagian paling berisiko sebelum harga dan jadwal dikunci.\n- Minta arsitek atau teknisi senior meninjau kelayakan teknis proposal solusi dan estimasi.\n- Inventarisasi semua titik integrasi: pemilik sistem, format data, dan ketersediaan lingkungan uji.\n- Rencanakan pelatihan atau pendampingan ahli untuk teknologi yang baru bagi tim.\n- Minta akses ke lingkungan klien dan dokumentasi sistem lama sebelum kontrak ditandatangani.",
+    "score": 0.1982
+   },
+   {
+    "id": "04_kesiapan_teknologi_kompleksitas#4",
+    "source": "04_kesiapan_teknologi_kompleksitas.md",
+    "title": "Kesiapan Teknologi dan Kompleksitas",
+    "section": "Indikator yang dipantau",
+    "text": "- Skor kompleksitas proyek dan jumlah integrasi eksternal.\n- Jumlah teknologi baru bagi tim.\n- Status PoC: selesai, berhasil, atau gagal.\n- Selisih estimasi awal dengan hasil tinjauan teknis.",
+    "score": 0.157
+   },
+   {
+    "id": "06_klien_stakeholder_sponsor#1",
+    "source": "06_klien_stakeholder_sponsor.md",
+    "title": "Klien, Stakeholder, dan Sponsor",
+    "section": "Tanda risiko saat gate",
+    "text": "Klien baru yang belum pernah bekerja sama dengan perusahaan membawa ketidakpastian soal cara kerja, kecepatan keputusan, dan ekspektasi. Tanda risiko lain: jumlah stakeholder banyak (contoh ambang: lebih dari 10 pihak berpengaruh), keterlibatan stakeholder rendah, pengambil keputusan kunci sulit dihubungi, dan tidak ada sponsor eksekutif di sisi klien. Tanpa sponsor, hambatan tidak ada yang menyelesaikan; tanpa keterlibatan stakeholder, masukan datang terlambat dan memicu perubahan lingkup. Akibatnya keputusan tertunda, proyek molor, dan penerimaan hasil sering diperdebatkan.",
+    "score": 0.1389
+   },
+   {
+    "id": "05_kapabilitas_tim_dan_pm#1",
+    "source": "05_kapabilitas_tim_dan_pm.md",
+    "title": "Kapabilitas Tim dan Project Manager",
+    "section": "Tanda risiko saat gate",
+    "text": "Kapabilitas delivery diukur dari pengalaman tim, pengalaman dan sertifikasi PM, pengalaman dengan proyek serupa, serta tingkat keberhasilan delivery sebelumnya. Tanda risiko: PM baru atau belum pernah memegang proyek sejenis, anggota kunci belum ditunjuk, tim yang sama terikat proyek lain (kontensi sumber daya), tidak ada riwayat proyek serupa, dan tim tersebar di lokasi berbeda tanpa pola kerja jelas. Sertifikasi PM membantu tetapi bukan jaminan. Tim yang kurang berpengalaman atau terbagi ke banyak proyek cenderung terlambat dan bermutu rendah, yang berujung pada denda atau pekerjaan ulang. Struktur organisasi proyek dalam proposal harus sesuai dengan orang yang benar-benar tersedia.",
+    "score": 0.127
+   },
+   {
+    "id": "01_kriteria_keputusan_gate#6",
+    "source": "01_kriteria_keputusan_gate.md",
+    "title": "Kriteria Keputusan Gate",
+    "section": "Isi memo keputusan gate",
+    "text": "- Keputusan akhir (GO, GO Bersyarat, NO-GO) beserta tingkat risiko hasil prediksi.\n- Faktor risiko utama, mitigasi, dan syarat dengan pemilik serta tenggat.\n- Dokumen yang diperiksa per tahap dan celah yang ditemukan.\n- Pihak yang dilibatkan: tim penyusun proposal (sales, technical writer, PM), Chief Divisi, Dir/Wadir, dan PMO.",
+    "score": 0.3199
+   },
+   {
+    "id": "01_kriteria_keputusan_gate#1",
+    "source": "01_kriteria_keputusan_gate.md",
+    "title": "Kriteria Keputusan Gate",
+    "section": "Prinsip keputusan",
+    "text": "- Keputusan gate ditentukan dari tingkat risiko hasil prediksi: Low menjadi GO, Medium menjadi GO Bersyarat, High dan Critical menjadi NO-GO.\n- Tujuan gate adalah mencegah proyek \"asal masuk\" ke tim delivery tanpa dinilai pada tahap Initiating dan Planning, sehingga kerugian dapat dicegah.\n- Keputusan harus bisa ditelusuri ke tanda risiko, dokumen pendukung, dan pemilik tindak lanjut.\n- Dokumen ini panduan praktik umum, bukan SOP resmi perusahaan.",
+    "score": 0.2047
+   }
+  ]
+ },
+ "recorded_at": "2026-12-18 22:09 WIB",
+ "llm_model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+ "elapsed_s": 166.6
+}

@@ -131,3 +131,23 @@ Catatan: sistem file container bersifat sementara. Model baru hasil retraining, 
 ## Sumber data
 
 Model dilatih dari dataset Kaggle **"Project management Risk Raw"** (4.000 proyek, lisensi CDLA-Permissive-1.0). Dataset ini **data simulasi, BUKAN data proyek riil Neuronworks**. Hasil model tidak boleh dianggap sebagai validasi terhadap proyek Neuronworks sebenarnya. Hanya fitur yang sudah diketahui saat gate yang dipakai; atribut yang baru muncul saat proyek berjalan sengaja dikeluarkan. Knowledge base RAG berisi draf praktik baik umum, bukan SOP resmi Neuronworks. Langkah berikutnya adalah retraining dengan data proyek riil Neuronworks.
+
+## Situs statis (Vercel)
+
+Folder `web/` adalah situs statis tanpa backend untuk live demo publik:
+
+- **Alur Modelling**: EDA, preprocessing, modeling, dan evaluasi model v001, dengan angka dari `web/data/modelling.json`.
+- **Inferensi**: model ML (Logistic Regression) dan DL (MLP) dijalankan langsung di browser oleh `web/js/engine.js`. Parameter model diekspor ke `web/data/model.json`. Hasilnya identik dengan backend Python (uji: `scripts/check_web_parity.mjs`, 320 baris, selisih 0).
+- **GenAI**: ekstraksi dokumen dan memo untuk 3 dokumen contoh adalah rekaman keluaran LLM lokal (`web/data/demo/*.json`). Input form tidak mendapat memo di situs statis karena memo butuh LLM yang berjalan di server.
+
+Deploy: import repo ke Vercel, Root Directory `web`, Framework Preset `Other`, tanpa build command. Backend dan LLM tidak diekspos ke internet.
+
+Membangun ulang data situs (dari root repo):
+
+```bash
+cd backend
+PYTHONPATH=. ../.venv/bin/python ../scripts/export_web_model.py
+PYTHONPATH=. ../.venv/bin/python ../scripts/build_web_data.py
+PYTHONPATH=. ../.venv/bin/python ../scripts/web_parity_reference.py /tmp/acuan.json
+cd .. && node scripts/check_web_parity.mjs /tmp/acuan.json
+```

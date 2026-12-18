@@ -1,0 +1,285 @@
+{
+ "input_mode": "text",
+ "features": {
+  "Team_Size": 10.0,
+  "Project_Budget_USD": 1107226.88,
+  "Estimated_Timeline_Months": 19.0,
+  "Complexity_Score": 6.49,
+  "Stakeholder_Count": 13.0,
+  "Past_Similar_Projects": 0.0,
+  "External_Dependencies_Count": 3.0,
+  "Vendor_Reliability_Score": 0.61,
+  "Geographical_Distribution": 2.0,
+  "Market_Volatility": 0.99,
+  "Integration_Complexity": 4.09,
+  "Resource_Availability": 0.53,
+  "Organizational_Change_Frequency": 0.84,
+  "Cross_Functional_Dependencies": 1.0,
+  "Previous_Delivery_Success_Rate": 0.47,
+  "Project_Start_Month": 10.0,
+  "Seasonal_Risk_Factor": 1.1,
+  "Team_Experience_Level": "Junior",
+  "Requirement_Stability": "Stable",
+  "Regulatory_Compliance_Level": "Low",
+  "Technology_Familiarity": "Familiar",
+  "Stakeholder_Engagement_Level": "Medium",
+  "Executive_Sponsorship": "Moderate",
+  "Priority_Level": "Low",
+  "Project_Manager_Experience": "Senior PM",
+  "Org_Process_Maturity": "Defined",
+  "Data_Security_Requirements": "High",
+  "Key_Stakeholder_Availability": "Good",
+  "Tech_Environment_Stability": "Mixed",
+  "Resource_Contention_Level": "Low",
+  "Industry_Volatility": "Moderate",
+  "Client_Experience_Level": "Regular",
+  "Change_Control_Maturity": "Basic",
+  "Risk_Management_Maturity": "Basic",
+  "Documentation_Quality": "Poor",
+  "Team_Colocation": "Hybrid",
+  "Project_Type": "IT",
+  "Methodology_Used": "Kanban",
+  "Funding_Source": "Internal",
+  "Contract_Type": "Fixed-Price"
+ },
+ "extraction": {
+  "assumed_fields": [],
+  "not_stated_fields": [],
+  "project_name": "Platform Omnichannel Ritel"
+ },
+ "prediction": {
+  "model_version": "v001",
+  "ml_algorithm": "logistic_regression",
+  "classes": [
+   "Low",
+   "Medium",
+   "High",
+   "Critical"
+  ],
+  "proba": {
+   "ml": {
+    "Low": 0.0032,
+    "Medium": 0.1789,
+    "High": 0.6976,
+    "Critical": 0.1202
+   },
+   "dl": {
+    "Low": 0.015,
+    "Medium": 0.1256,
+    "High": 0.4456,
+    "Critical": 0.4138
+   },
+   "ensemble": {
+    "Low": 0.0091,
+    "Medium": 0.1523,
+    "High": 0.5716,
+    "Critical": 0.267
+   }
+  },
+  "label_ml": "High",
+  "label_dl": "High",
+  "label": "High",
+  "confidence": 0.5716,
+  "risk_score": {
+   "ml": 0.8179,
+   "dl": 0.8594,
+   "ensemble": 0.8386
+  },
+  "decision": "NO_GO",
+  "decision_label": "NO-GO",
+  "models_agree": true,
+  "drivers": [
+   {
+    "feature": "Tech_Environment_Stability",
+    "label": "Stabilitas lingkungan teknologi",
+    "value": "Mixed",
+    "typical_value": "Modern/Stable",
+    "impact": 0.3158,
+    "direction": "menaikkan risiko"
+   },
+   {
+    "feature": "Previous_Delivery_Success_Rate",
+    "label": "Tingkat keberhasilan delivery sebelumnya (0-1)",
+    "value": 0.47,
+    "typical_value": 0.77,
+    "impact": 0.189,
+    "direction": "menaikkan risiko"
+   },
+   {
+    "feature": "Team_Experience_Level",
+    "label": "Pengalaman tim",
+    "value": "Junior",
+    "typical_value": "Mixed",
+    "impact": 0.1022,
+    "direction": "menaikkan risiko"
+   },
+   {
+    "feature": "Market_Volatility",
+    "label": "Volatilitas pasar (0-1)",
+    "value": 0.99,
+    "typical_value": 0.5,
+    "impact": 0.0776,
+    "direction": "menaikkan risiko"
+   },
+   {
+    "feature": "Org_Process_Maturity",
+    "label": "Kematangan proses organisasi",
+    "value": "Defined",
+    "typical_value": "Managed",
+    "impact": 0.0741,
+    "direction": "menaikkan risiko"
+   },
+   {
+    "feature": "Requirement_Stability",
+    "label": "Stabilitas requirement",
+    "value": "Stable",
+    "typical_value": "Moderate",
+    "impact": -0.0693,
+    "direction": "menurunkan risiko"
+   }
+  ]
+ },
+ "recommendation": {
+  "generated_by": "llm",
+  "model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+  "report": {
+   "executive_summary": "Keputusan gate adalah NO-GO dengan kelas risiko High (risk score ensemble 0.839; probabilitas High+Critical 83.9%), dipicu oleh lingkungan teknologi tidak stabil (Mixed), tingkat keberhasilan delivery sebelumnya yang rendah (47%), tim Junior, dan volatilitas pasar yang sangat tinggi (0.99). Proyek Fixed-Price senilai ~USD 1.1 juta tanpa riwayat proyek serupa dan dengan PMO maturity Basic membutuhkan revisi signifikan sebelum proposal dapat dipertimbangkan ulang. eskalasi ke Direktur/Wakil Direktur diperlukan untuk memutuskan kelanjutan proyek.",
+   "key_issues": [
+    {
+     "issue": "Lingkungan teknologi tidak stabil (Mixed) menjadi penyumbang risiko terbesar dengan impact +0.316 pada probabilitas High+Critical",
+     "evidence": "Tech_Environment_Stability = Mixed; jika diganti ke Modern/Stable, P(High)+P(Critical) turun 0.316. Knowledge base menandai lingkungan legacy/tidak stabil sebagai tanda risiko yang menimbulkan kejutan teknis."
+    },
+    {
+     "issue": "Tingkat keberhasilan delivery sebelumnya sangat rendah (47%) dan tidak ada riwayat proyek serupa (Past_Similar_Projects = 0)",
+     "evidence": "Previous_Delivery_Success_Rate = 0.47 (tipikal 0.77, impact +0.189); Past_Similar_Projects = 0.0. Knowledge base mencatat bahwa tidak adanya riwayat proyek serupa dan tingkat keberhasilan rendah meningkatkan risiko keterlambatan dan pekerjaan ulang."
+    },
+    {
+     "issue": "Tim berkelas Junior pada proyek kompleks (skor 6.49) dengan kontrak Fixed-Price dan 19 bulan timeline",
+     "evidence": "Team_Experience_Level = Junior (impact +0.102); Complexity_Score = 6.49; Contract_Type = Fixed-Price. Knowledge base menegaskan tim yang kurang berpengalaman cenderung mengestimasi terlalu rendah, menyebabkan biaya dan waktu membengkak — risiko diperparah oleh kontrak Fixed-Price yang memindahkan risiko overruns ke perusahaan."
+    },
+    {
+     "issue": "Volatilitas pasar sangat tinggi (0.99) dikombinasikan dengan perubahan organisasi yang sering (0.84) dan kontrol perubahan yang hanya Basic",
+     "evidence": "Market_Volatility = 0.99 (tipikal 0.5, impact +0.078); Organizational_Change_Frequency = 0.84; Change_Control_Maturity = Basic; Risk_Management_Maturity = Basic. Kombinasi ini menunjukkan ketidakmampuan organisasi mengelola perubahan di tengah lingkungan yang dinamis."
+    }
+   ],
+   "gate_conditions": [
+    "Tim teknis harus menyelesaikan PoC untuk validasi integrasi utama (3 external dependencies) sebelum proposal dikirim ke klien.",
+    "Struktur organisasi proyek harus menunjukkan minimal 60% peran kunci terisi oleh anggota dengan pengalaman minimal Mid-level atau setara.",
+    "BoQ harus mencakup contingency margin minimal 15% untuk melindungi kontrak Fixed-Price dari risiko overruns, dengan asumsi disetujui oleh Finance sebelum BA Negosiasi ditandatangani.",
+    "Rencana mitigasi Tech_Environment_Stability harus disusun dan disahkan oleh Solution Architect paling lambat sebelum Handover Clarification."
+   ],
+   "recommendations": [
+    {
+     "action": "Lakukan Proof of Concept (PoC) untuk memvalidasi stabilitas lingkungan teknologi dan 3 integrasi eksternal sebelum proposal final",
+     "priority": "Tinggi",
+     "owner": "Solution Architect / Technical Lead",
+     "timeframe": "Sebelum pengiriman proposal ke klien",
+     "rationale": "Tech_Environment_Stability adalah faktor penyumbang risiko terbesar (impact +0.316). Knowledge base menyatakan lingkungan legacy/tidak stabil menimbulkan kejutan teknis yang baru terlihat saat pengerjaan, danPoC perlu diselesaikan untuk status teknologi.",
+     "sources": [
+      "04_kesiapan_teknologi_kompleksitas#1",
+      "04_kesiapan_teknologi_kompleksitas#4"
+     ]
+    },
+    {
+     "action": "Tingkatkan komposisi tim dengan menempatkan minimal 2 senior engineer atau lead berpengalaman sebagai pendamping tim Junior",
+     "priority": "Tinggi",
+     "owner": "Resource Manager / Chief Divisi",
+     "timeframe": "Sebelum BA Negosiasi ditandatangani",
+     "rationale": "Team_Experience_Level Junior dengan impact +0.102 dan Previous_Delivery_Success_Rate 0.47 menunjukkan kapabilitas delivery yang belum terbukti. Knowledge base mencatat tim yang kurang berpengalaman cenderung terlambat dan bermutu rendah.",
+     "sources": [
+      "05_kapabilitas_tim_dan_pm#1",
+      "05_kapabilitas_tim_dan_pm#4"
+     ]
+    },
+    {
+     "action": "Naikkan Change_Control_Maturity dan Risk_Management_Maturity dari Basic ke minimal Intermediate dengan penunjukan dedicated Change Manager",
+     "priority": "Sedang",
+     "owner": "PMO / Project Manager",
+     "timeframe": "Sebelum Handover Clarification",
+     "rationale": "Change_Control_Maturity dan Risk_Management_Maturity keduanya Basic pada proyek dengan Organizational_Change_Frequency 0.84 dan Market_Volatility 0.99. Kematangan rendah meningkatkan risiko scope creep dan inability to manage perubahan di lingkungan volatile.",
+     "sources": [
+      "01_kriteria_keputusan_gate#6"
+     ]
+    },
+    {
+     "action": "Dokumentasikan lessons learned dari proyek-proyek sebelumnya (terutama root cause dari 53% delivery yang gagal) dan masukkan ke dalam risk register proyek ini",
+     "priority": "Sedang",
+     "owner": "PMO",
+     "timeframe": "Sebelum pengiriman proposal ke klien",
+     "rationale": "Previous_Delivery_Success_Rate 0.47 dan Past_Similar_Projects 0 menunjukkan gap pengetahuan organisasi. Documentation_Quality = Poor memperkuat risiko hilangnya konteks. Knowledge base menekankan keputusan harus bisa ditelusuri ke tanda risiko dan dokumen pendukung.",
+     "sources": [
+      "05_kapabilitas_tim_dan_pm#1",
+      "01_kriteria_keputusan_gate#6"
+     ]
+    }
+   ],
+   "kpis_to_monitor": [
+    "Status PoC integrasi: selesai, berhasil, atau gagal",
+    "Persentase peran kunci yang sudah terisi (target ≥60%)",
+    "Selisih estimasi awal dengan hasil tinjauan teknis",
+    "Jumlah teknologi baru bagi tim (target: 0 setelah PoC)",
+    "Tingkat alokasi sumber daya terhadap kapasitas (resource contention monitoring)",
+    "Tingkat keberhasilan milestone delivery per sprint/iterasi"
+   ],
+   "caveats": [
+    "Model ML (Logistic Regression) dan DL secara klasifikasi sepakat pada label High, namun distribusi probabilitas berbeda: ML memprediksi lebih terkonsentrasi di High (69.8%) sementara DL menyebar ke Critical (41.4%). Ketidakpastian ini mencerminkan sensitivitas tinggi terhadap kombinasi fitur.",
+    "Confidence ensemble hanya 0.572, menunjukkan model tidak sepenuhnya yakin pada prediksi. Keputusan NO-GO tetap mengikat sesuai aturan pemetaan, tetapi Chief Divisi dapat mempertimbangkan eskalasi untuk review manual.",
+    "Field asumsi tidak tersedia; seluruh analisis didasarkan pada data aktual tanpa koreksi atau penyesuaian tambahan.",
+    "Panduan ini adalah praktik umum, bukan SOP resmi perusahaan (sesuai knowledge base 01_kriteria_keputusan_gate#1)."
+   ]
+  },
+  "retrieved": [
+   {
+    "id": "04_kesiapan_teknologi_kompleksitas#1",
+    "source": "04_kesiapan_teknologi_kompleksitas.md",
+    "title": "Kesiapan Teknologi dan Kompleksitas",
+    "section": "Tanda risiko saat gate",
+    "text": "Risiko teknologi muncul ketika proyek memakai teknologi baru bagi tim, skor kompleksitas tinggi, atau banyak integrasi dengan sistem lain. Tanda lain: lingkungan klien berupa sistem lama (legacy) atau tidak stabil, dokumentasi API tidak tersedia, dan proposal solusi teknis dibuat tanpa percobaan teknis. Contoh ambang: lebih dari 3 integrasi dengan sistem eksternal, atau teknologi inti yang belum pernah dipakai tim di produksi. Tim yang belajar sambil mengerjakan cenderung mengestimasi terlalu rendah, sehingga waktu dan biaya membengkak. Lingkungan legacy sering menimbulkan kejutan teknis yang baru terlihat saat pengerjaan.",
+    "score": 0.1956
+   },
+   {
+    "id": "05_kapabilitas_tim_dan_pm#1",
+    "source": "05_kapabilitas_tim_dan_pm.md",
+    "title": "Kapabilitas Tim dan Project Manager",
+    "section": "Tanda risiko saat gate",
+    "text": "Kapabilitas delivery diukur dari pengalaman tim, pengalaman dan sertifikasi PM, pengalaman dengan proyek serupa, serta tingkat keberhasilan delivery sebelumnya. Tanda risiko: PM baru atau belum pernah memegang proyek sejenis, anggota kunci belum ditunjuk, tim yang sama terikat proyek lain (kontensi sumber daya), tidak ada riwayat proyek serupa, dan tim tersebar di lokasi berbeda tanpa pola kerja jelas. Sertifikasi PM membantu tetapi bukan jaminan. Tim yang kurang berpengalaman atau terbagi ke banyak proyek cenderung terlambat dan bermutu rendah, yang berujung pada denda atau pekerjaan ulang. Struktur organisasi proyek dalam proposal harus sesuai dengan orang yang benar-benar tersedia.",
+    "score": 0.1252
+   },
+   {
+    "id": "05_kapabilitas_tim_dan_pm#4",
+    "source": "05_kapabilitas_tim_dan_pm.md",
+    "title": "Kapabilitas Tim dan Project Manager",
+    "section": "Indikator yang dipantau",
+    "text": "- Tahun pengalaman PM dan jumlah proyek serupa yang pernah ditangani.\n- Persentase peran kunci yang sudah terisi.\n- Tingkat alokasi sumber daya terhadap kapasitas.\n- Tingkat keberhasilan delivery sebelumnya dari tim dan PM yang ditunjuk.",
+    "score": 0.1156
+   },
+   {
+    "id": "04_kesiapan_teknologi_kompleksitas#4",
+    "source": "04_kesiapan_teknologi_kompleksitas.md",
+    "title": "Kesiapan Teknologi dan Kompleksitas",
+    "section": "Indikator yang dipantau",
+    "text": "- Skor kompleksitas proyek dan jumlah integrasi eksternal.\n- Jumlah teknologi baru bagi tim.\n- Status PoC: selesai, berhasil, atau gagal.\n- Selisih estimasi awal dengan hasil tinjauan teknis.",
+    "score": 0.1096
+   },
+   {
+    "id": "01_kriteria_keputusan_gate#6",
+    "source": "01_kriteria_keputusan_gate.md",
+    "title": "Kriteria Keputusan Gate",
+    "section": "Isi memo keputusan gate",
+    "text": "- Keputusan akhir (GO, GO Bersyarat, NO-GO) beserta tingkat risiko hasil prediksi.\n- Faktor risiko utama, mitigasi, dan syarat dengan pemilik serta tenggat.\n- Dokumen yang diperiksa per tahap dan celah yang ditemukan.\n- Pihak yang dilibatkan: tim penyusun proposal (sales, technical writer, PM), Chief Divisi, Dir/Wadir, dan PMO.",
+    "score": 0.3199
+   },
+   {
+    "id": "01_kriteria_keputusan_gate#1",
+    "source": "01_kriteria_keputusan_gate.md",
+    "title": "Kriteria Keputusan Gate",
+    "section": "Prinsip keputusan",
+    "text": "- Keputusan gate ditentukan dari tingkat risiko hasil prediksi: Low menjadi GO, Medium menjadi GO Bersyarat, High dan Critical menjadi NO-GO.\n- Tujuan gate adalah mencegah proyek \"asal masuk\" ke tim delivery tanpa dinilai pada tahap Initiating dan Planning, sehingga kerugian dapat dicegah.\n- Keputusan harus bisa ditelusuri ke tanda risiko, dokumen pendukung, dan pemilik tindak lanjut.\n- Dokumen ini panduan praktik umum, bukan SOP resmi perusahaan.",
+    "score": 0.2047
+   }
+  ]
+ },
+ "recorded_at": "2026-12-18 22:08 WIB",
+ "llm_model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+ "elapsed_s": 133.0
+}
