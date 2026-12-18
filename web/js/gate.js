@@ -2,10 +2,14 @@ import { api, loadDemoManifest, loadDemoFile } from './api.js';
 import { onConfig, inferenceIsDefault, resetConfig, describeChanges, activeProfile, isDirty, offlineChanges, getConfig, PROCESSES, DEFAULT_ID } from './config.js';
 import { h, clear, icon, pct, fmtNum, DECISION, CLASS_LABEL, CLASS_COLOR, errorBox } from './util.js';
 import { productionVersion, onChange as onRegistry } from './mlops/service.js';
+import { cell, word, flipTo, setFlap, reduced, flapButton, DIGITS } from './flap.js';
+import { refreshKurs, kursNote, toIdr, toIdrRound, toUsd, fmtRpShort } from './kurs.js';
 
 const MAX_CHARS = 40000;
 const MANY_ASSUMED = 10;
 const TOTAL_FIELDS = 40;
+// Anggaran diisi dalam Rupiah di form; model tetap menerima dolar AS (lihat kurs.js).
+const MONEY = 'Project_Budget_USD';
 
 // Label tampilan pilihan; nilai yang dikirim ke model tetap nilai aslinya.
 const LEVEL_LABEL = {
@@ -39,7 +43,7 @@ const GROUP_DESC = {
 };
 const DESC = {
   Project_Type: 'Bidang utama pekerjaan proyek.',
-  Project_Budget_USD: 'Nilai total proyek dalam dolar AS, sesuai rincian biaya.',
+  Project_Budget_USD: 'Nilai total proyek dalam Rupiah, sesuai rincian biaya. Sistem mengonversinya ke dolar AS dengan kurs terbaru, karena data pembanding memakai dolar AS.',
   Estimated_Timeline_Months: 'Perkiraan lama pengerjaan dari mulai sampai serah terima, dalam bulan.',
   Team_Size: 'Jumlah orang yang direncanakan terlibat di tim proyek.',
   Methodology_Used: 'Cara kerja yang akan dipakai untuk mengelola pengerjaan.',
@@ -109,7 +113,7 @@ export function mountGate(root) {
         h('p', null, 'Dilakukan sebelum proposal diajukan kepada klien, sebagai bahan pertimbangan persetujuan pimpinan. Ini titik terakhir sebelum perusahaan terikat komitmen.')),
       h('ol', { class: 'flow', 'aria-label': 'Posisi penilaian dalam proses pengajuan proposal' },
         h('li', null, 'Rincian biaya'), h('li', null, 'Proposal teknis'),
-        h('li', { class: 'now', 'aria-current': 'step' }, 'Persetujuan pimpinan', h('small', null, 'penilaian di sini')),
+        h('li', { class: 'now', 'aria-current': 'step' }, h('b', { class: 'gs' }, 'Gate'), 'Persetujuan pimpinan'),
         h('li', null, 'Pengajuan ke klien'))),
   );
 
@@ -137,6 +141,7 @@ export function mountGate(root) {
   // Halaman publik dan dashboard teknis memakai tampilan yang sama. Saat berpindah, perkiraan dihitung ulang
   // dengan konfigurasi halaman tujuan, dan hasil yang dibuat dengan konfigurasi kustom tidak ikut terbawa.
   window.addEventListener('hashchange', () => {
+    if (dlg.open) dlg.close();
     const pub = document.body.classList.contains('public');
     if (hasResult && resultPub !== pub && !inferenceIsDefault()) showEmpty();
     scheduleLive();
@@ -160,8 +165,22 @@ export function mountGate(root) {
   const liveBox = h('div', { class: 'live', 'aria-live': 'polite', hidden: true });
   let liveT = 0, lastScore = null, livePub = null;
   const inputPanel = h('section', { class: 'panel input-panel', 'aria-label': 'Input penilaian' });
-  const resultBox = h('section', { 'aria-label': 'Hasil penilaian', 'aria-live': 'polite' });
+  const resultBox = h('section', { class: 'result-box', 'aria-label': 'Hasil penilaian', 'aria-live': 'polite' });
   root.append(h('div', { class: 'gate' }, inputPanel, resultBox));
+
+  // Hasil penilaian tampil di pop up "Pemeriksaan gate"; strip di bawah form membukanya lagi.
+  const dlg = h('dialog', { class: 'bp', 'aria-labelledby': 'bp-t' });
+  document.body.append(dlg);
+  dlg.addEventListener('close', () => document.documentElement.classList.remove('bp-open'));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  function openResult() {
+    if (dlg.open || !dlg.firstChild) return;
+    dlg.showModal();
+    document.documentElement.classList.add('bp-open');
+  }
+  const errArea = h('div', { class: 'act-err', hidden: true });
+  const showErr = (node) => { clear(errArea).append(node); errArea.hidden = false; };
+  const clearErr = () => { if (!errArea.hidden) { errArea.hidden = true; clear(errArea); } };
 
   // ---------- panel input ----------
   const tabForm = h('button', { role: 'tab', id: 'tab-form', onclick: () => setMode('form') }, 'Isi data proyek');
@@ -175,7 +194,7 @@ export function mountGate(root) {
   inputPanel.append(tabs, body, h('div', { class: 'actions' },
     h('p', { class: 'small muted tech', style: 'margin:0 0 10px' }, 'ML dan DL berjalan langsung di browser Anda, tanpa server. Memo GenAI tersedia sebagai rekaman untuk dokumen contoh.'),
     h('p', { class: 'small muted pub-only', style: 'margin:0 0 10px' }, 'Penilaian berjalan langsung di browser Anda; data yang Anda isi tidak dikirim ke server.'),
-    liveBox, submit, actionNote));
+    errArea, liveBox, submit, actionNote));
 
   function updateHint() {
     llmHint.textContent = S.useLlm
@@ -189,6 +208,7 @@ export function mountGate(root) {
     tabForm.setAttribute('aria-selected', m === 'form'); tabDoc.setAttribute('aria-selected', m === 'doc');
     tabForm.tabIndex = m === 'form' ? 0 : -1; tabDoc.tabIndex = m === 'doc' ? 0 : -1;
     clear(body).append(m === 'form' ? renderForm() : renderDoc());
+    clearErr();
     if (m === 'doc') { S.useLlm = true; llmChk.checked = true; updateHint(); }
     refreshNote(); scheduleLive();
   }
@@ -200,7 +220,7 @@ export function mountGate(root) {
   function setVal(name, v) {
     S.values[name] = v;
     const el = fieldEls[name];
-    if (el) el.value = v == null ? '' : v;
+    if (el) el.value = v == null ? '' : name === MONEY ? toIdrRound(v) : v;
     syncers[name]?.();
   }
   function typicalValues() {
@@ -256,18 +276,27 @@ export function mountGate(root) {
     const id = 'f-' + name;
     const req = isRequired(name);
     const meta = metaOf(name);
-    let ctl, extra = null, hint = null, wide = false;
+    let ctl, extra = null, hint = null, wide = false, moneyNote = null;
     if (sc.numeric[name]) {
-      ctl = h('input', { id, type: 'number', step: 'any', min: meta.min, max: meta.max, inputmode: 'decimal', value: S.values[name] ?? '' });
+      const money = name === MONEY;
+      const shown = (usd) => (usd == null ? '' : money ? toIdrRound(usd) : usd);
+      ctl = h('input', { id, type: 'number', step: 'any', min: money ? toIdr(meta.min) : meta.min, max: money ? toIdr(meta.max) : meta.max, inputmode: money ? 'numeric' : 'decimal', value: shown(S.values[name]) });
+      if (money) ctl.classList.add('money');
       if (!req) ctl.placeholder = 'Boleh dikosongkan';
-      hint = `${fmtNum(meta.min)} – ${fmtNum(meta.max)}`;
+      hint = money ? `${fmtRpShort(toIdr(meta.min))} – ${fmtRpShort(toIdr(meta.max))}` : `${fmtNum(meta.min)} – ${fmtNum(meta.max)}`;
       const m = sliderMap(meta, meta.typical);
-      const rng = h('input', { type: 'range', class: 'rng', min: 0, max: 1000, step: 1, 'aria-label': `${meta.label} (geser)` });
-      const sync = () => { const v = ctl.value === '' ? meta.typical : Number(ctl.value); rng.value = m.toPos(v); rng.classList.toggle('empty', ctl.value === ''); };
-      rng.addEventListener('input', () => { const v = m.fromPos(Number(rng.value)); ctl.value = v; S.values[name] = v; rng.classList.remove('empty'); markValid(); });
-      ctl.addEventListener('input', () => { S.values[name] = ctl.value === '' ? null : Number(ctl.value); sync(); markValid(); });
+      const rng = h('input', { type: 'range', class: 'rng', min: 0, max: 1000, step: 1, 'aria-label': `${money ? 'Anggaran proyek' : meta.label} (geser)` });
+      const rp = money ? h('div', { class: 'rp-out tnum', 'aria-live': 'polite' }) : null;
+      const sync = () => {
+        const v = ctl.value === '' ? meta.typical : (S.values[name] ?? meta.typical);
+        rng.value = m.toPos(v); rng.classList.toggle('empty', ctl.value === '');
+        if (rp) rp.textContent = ctl.value === '' ? '' : `${fmtRpShort(Number(ctl.value))} · setara USD ${fmtNum(S.values[name])}`;
+      };
+      rng.addEventListener('input', () => { const v = m.fromPos(Number(rng.value)); ctl.value = shown(v); S.values[name] = v; sync(); markValid(); });
+      ctl.addEventListener('input', () => { S.values[name] = ctl.value === '' ? null : money ? toUsd(Number(ctl.value)) : Number(ctl.value); sync(); markValid(); });
       syncers[name] = sync; sync();
       extra = rng;
+      if (money) moneyNote = [rp, h('div', { class: 'kurs' }, kursNote())];
     } else {
       ctl = h('select', { id, hidden: true, tabindex: -1 });
       const opts = [...(req ? [] : [{ v: '', t: meta.nullable ? 'Tidak disebutkan' : 'Kosongkan' }]), ...meta.levels.map((l) => ({ v: l, t: lvl(l) }))];
@@ -300,14 +329,16 @@ export function mountGate(root) {
     fieldEls[name] = ctl;
     const isNum = !!sc.numeric[name];
     return h('div', { class: 'field' + (wide ? ' wide' : '') + (isNum ? ' num' : ' cat'), dataset: { name } },
-      h('label', isNum ? { for: id } : { id: id + '-l' }, meta.label, req ? null : h('span', { class: 'req opt' }, 'opsional')),
+      h('label', isNum ? { for: id } : { id: id + '-l' }, name === MONEY ? 'Anggaran proyek (Rupiah)' : meta.label, req ? null : h('span', { class: 'req opt' }, 'opsional')),
       DESC[name] ? h('p', { class: 'q', id: id + '-q' }, DESC[name]) : null,
       isNum ? h('div', { class: 'numrow' }, ctl, extra) : [ctl, extra],
+      moneyNote,
       h('div', { class: 'hint' }, hint ? h('div', null, hint) : null, h('div', { class: 'src' }, `Sumber: ${meta.source}`)));
   }
   // nilai tidak valid: kosong pada field wajib, atau di luar rentang (field opsional boleh kosong)
   function fieldProblem(name) {
     const m = metaOf(name), v = S.values[name] ?? null, num = !!S.schema.numeric[name];
+    if (name === MONEY && ((v == null || Number.isNaN(v)) ? isRequired(name) : (v < m.min || v > m.max))) return `Anggaran proyek: isi ${fmtRpShort(toIdr(m.min))} sampai ${fmtRpShort(toIdr(m.max))}`;
     if (v == null || (num && Number.isNaN(v))) return isRequired(name) ? (num ? `${m.label}: isi angka ${fmtNum(m.min)} sampai ${fmtNum(m.max)}` : `${m.label}: pilih salah satu`) : null;
     if (num && (v < m.min || v > m.max)) return `${m.label}: isi angka ${fmtNum(m.min)} sampai ${fmtNum(m.max)}`;
     return null;
@@ -321,6 +352,7 @@ export function mountGate(root) {
       el.textContent = ok === req.length ? 'Lengkap' : `${ok} dari ${req.length} wajib terisi`;
       el.classList.toggle('ok', ok === req.length);
     }
+    if (!errArea.hidden && S.mode === 'form' && !collectForm().bad.length) clearErr();
     scheduleLive();
   }
   function scheduleLive() { clearTimeout(liveT); liveT = setTimeout(updateLive, 120); }
@@ -413,7 +445,7 @@ export function mountGate(root) {
     try {
       const files = await Promise.all(d.files.map(async (f) => ({ name: f, text: await loadDemoFile(id, f) })));
       S.files = files; S.pasted = ''; pasteTa.value = ''; drawFiles();
-    } catch (err) { clear(resultBox).append(errorBox(err)); }
+    } catch (err) { showErr(errorBox(err)); }
   }
   function drawDemo() {
     if (!S.manifest.length) { demoBox.hidden = true; return; }
@@ -433,55 +465,61 @@ export function mountGate(root) {
   const fmtSec = (ms) => ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dtk`;
   const STATUS_TEXT = { waiting: 'Menunggu', running: 'Berjalan', done: 'Selesai', failed: 'Gagal', skipped: 'Dilewati', unavailable: 'Tidak tersedia' };
 
-  function createTracker(defs) {
+  const FLAP_TEXT = { waiting: 'MENUNGGU', running: 'BERJALAN', done: 'SELESAI', failed: 'GAGAL', skipped: 'DILEWATI', unavailable: 'TIDAK ADA' };
+  const FLAP_TONE = { waiting: 'dim', failed: 'nogo', skipped: 'dim', unavailable: 'dim' };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Setiap tahap tampil minimal sebentar supaya urutan pemeriksaan terbaca; waktu yang dicatat tetap waktu proses asli.
+  const pace = () => wait(reduced() ? 0 : 260);
+  const RELOAD = 'Penilaian tidak dapat dijalankan. Muat ulang halaman, lalu nilai ulang.';
+
+  function createChecks(defs) {
+    const pub = document.body.classList.contains('public');
     const st = defs.map((d) => ({ ...d, status: 'waiting', ms: 0, t0: 0, summary: '' }));
     const rows = {};
-    const total = h('span', { class: 'tot tnum' });
-    const list = h('ol', { class: 'stage-list' });
+    const total = h('span', { class: 'bp-tot tnum tech' });
+    const list = h('ol', { class: 'bp-checks', 'aria-label': 'Tahapan pemeriksaan' });
     st.forEach((d) => {
       const r = {
-        li: h('li'), mk: h('span', { class: 'mk' }), lab: h('span', { class: 'lab' }, d.label),
-        ep: h('span', { class: 'ep' }, d.where), st: h('span', { class: 'st' }), res: h('div', { class: 'res' }),
+        li: h('li'), lab: h('span', { class: 'ck-l' }, pub ? d.pub : d.label), sr: h('span', { class: 'sr' }),
+        flap: cell('MENUNGGU', { wide: true, tone: 'dim' }), t: h('span', { class: 'ck-t tnum tech' }), res: h('span', { class: 'ck-r tech' }),
+        why: h('span', { class: 'ck-r ck-p pub-only' }),
       };
-      r.li.append(r.mk, h('div', null, r.lab, r.ep), r.st, r.res);
+      r.li.append(h('span', { class: 'ck-a' }, r.lab, h('span', { class: 'ck-w tech' }, d.where)), h('span', { class: 'ck-s' }, r.sr, r.flap), r.t, r.res, r.why);
       rows[d.key] = r; list.append(r.li);
     });
-    const el = h('div', { class: 'panel stages tech', role: 'group', 'aria-label': 'Tahapan AI end-to-end' },
-      h('div', { class: 'sh' }, h('h2', null, 'Tahapan AI end-to-end'),
-        h('span', { class: 'small muted' }, 'Setiap tahap berjalan terpisah. ML dan DL dihitung di browser ini; GenAI berasal dari rekaman LLM lokal.'), total), list);
-    const t0 = Date.now();
-    let live = null;
+    const t0 = performance.now();
     const by = (key) => st.find((d) => d.key === key);
 
     function draw(d) {
       const r = rows[d.key];
       r.li.className = `s-${d.status}`;
-      r.lab.textContent = d.label;
-      r.mk.replaceChildren(...(d.status === 'done' ? [icon('check')] : d.status === 'failed' ? [icon('x')] : []));
-      const ms = d.status === 'running' ? Date.now() - d.t0 : d.ms;
-      r.st.replaceChildren(...[STATUS_TEXT[d.status],
-        ['running', 'done', 'failed'].includes(d.status) ? h('span', { class: 't tnum' }, fmtSec(ms)) : null].filter(Boolean));
+      if (!pub) r.lab.textContent = d.label;
+      r.sr.textContent = STATUS_TEXT[d.status];
+      if ((r.flap._goal?.text ?? 'MENUNGGU') !== FLAP_TEXT[d.status]) flipTo(r.flap, FLAP_TEXT[d.status], { tone: FLAP_TONE[d.status] || '', steps: 1, dur: 110 });
+      const ms = d.status === 'running' ? performance.now() - d.t0 : d.ms;
+      r.t.textContent = ['running', 'done', 'failed'].includes(d.status) ? fmtSec(ms) : '';
       r.res.textContent = d.summary;
+      r.why.textContent = d.status === 'failed' ? d.fail : d.status === 'unavailable' ? d.na : '';
     }
     const tick = () => {
       st.forEach((d) => { if (d.status === 'running') draw(d); });
-      total.textContent = `Berjalan ${fmtSec(Date.now() - t0)}`;
+      total.textContent = `Berjalan ${fmtSec(performance.now() - t0)}`;
     };
     st.forEach(draw);
-    live = setInterval(tick, 100); tick();
+    const live = setInterval(tick, 100); tick();
 
     return {
-      el,
+      el: list, total,
       relabel(key, label) { const d = by(key); d.label = label; draw(d); },
       async run(key, fn, summarize) {
         const d = by(key);
-        d.status = 'running'; d.t0 = Date.now(); draw(d);
+        d.status = 'running'; d.t0 = performance.now(); draw(d);
         try {
-          const res = await fn();
-          d.ms = Date.now() - d.t0; d.status = 'done'; d.summary = summarize(res); draw(d);
+          const [res] = await Promise.all([fn().then((x) => { d.ms = performance.now() - d.t0; return x; }), pace()]);
+          d.status = 'done'; d.summary = summarize(res); draw(d);
           return res;
         } catch (err) {
-          d.ms = Date.now() - d.t0; d.status = err.unavailable ? 'unavailable' : 'failed'; d.summary = err.unavailable ? err.short : (err.message || 'Gagal'); draw(d);
+          d.ms = performance.now() - d.t0; d.status = err.unavailable ? 'unavailable' : 'failed'; d.summary = err.unavailable ? err.short : (err.message || 'Gagal'); draw(d);
           throw err;
         }
       },
@@ -489,10 +527,59 @@ export function mountGate(root) {
         clearInterval(live);
         st.forEach((d) => { if (d.status === 'waiting') { d.status = 'skipped'; draw(d); } });
         const failed = st.some((d) => d.status === 'failed');
-        total.textContent = `${failed ? 'Berhenti' : 'Selesai'} dalam ${fmtSec(Date.now() - t0)}`;
+        total.textContent = `${failed ? 'Berhenti' : 'Selesai'} dalam ${fmtSec(performance.now() - t0)}`;
       },
     };
   }
+
+  // Keputusan besar di pop up: flap berputar melewati semua status sampai berhenti di keputusan.
+  const DEC_FLAP = { GO: 'GO', GO_BERSYARAT: 'GO BERSYARAT', NO_GO: 'NO-GO' };
+  const DEC_DRUM = ['MENILAI', 'GO', 'GO BERSYARAT', 'NO-GO'];
+  function verdictBlock() {
+    const dec = cell('MENILAI', { wide: true, tone: 'dim' });
+    const sc = word('-,--');
+    const live = h('p', { class: 'sr', 'aria-live': 'polite' });
+    const why = h('p', { class: 'bp-why' }, 'Keputusan muncul setelah semua pemeriksaan selesai.');
+    const meta = h('p', { class: 'bp-meta' });
+    const screen = h('p', { class: 'bp-screen', hidden: true }, icon('warn'), h('span', null, 'Hanya cocok untuk penyaringan awal, bukan keputusan gate.'));
+    const el = h('div', { class: 'bp-ver', role: 'group', 'aria-label': 'Keputusan gate' },
+      h('div', { class: 'bp-dec' }, h('span', { class: 'pk' }, 'Keputusan gate'), dec),
+      h('div', { class: 'bp-sc' }, h('span', { class: 'pk' }, 'Skor risiko'), sc),
+      h('div', { class: 'bp-txt' }, live, why, meta), screen);
+    return {
+      el,
+      async show(p, heavy) {
+        const d = DECISION[p.decision], s = p.risk_score.ensemble.toFixed(2).replace('.', ',');
+        sc.cells.forEach((c, i) => (s[i] === ',' ? setFlap(c, ',') : flipTo(c, s[i], { drum: DIGITS, steps: 6, dur: 64, delay: i * 70 })));
+        await flipTo(dec, DEC_FLAP[p.decision], { tone: d.cls, drum: DEC_DRUM, steps: 4, dur: 120 });
+        live.textContent = `Keputusan gate: ${d.label}. Skor risiko ${s}.`;
+        why.textContent = WHY[p.decision];
+        meta.replaceChildren(`Tingkat risiko ${CLASS_LABEL[p.label] || p.label} · keyakinan ${pct(p.confidence, 0)}`, h('span', { class: 'tech' }, ` · model ${p.model_version}`));
+        screen.hidden = !heavy;
+        el.classList.add(d.cls);
+      },
+      fail() {
+        flipTo(dec, 'GAGAL', { tone: 'dim', steps: 1 });
+        live.textContent = 'Penilaian gagal.';
+        why.textContent = 'Penilaian berhenti sebelum keputusan tersedia. Keterangannya ada di bawah.';
+      },
+    };
+  }
+  function drawLast(p, name) {
+    const d = DECISION[p.decision];
+    const pub = document.body.classList.contains('public');
+    const flap = cell(DEC_FLAP[p.decision], { wide: true, tone: d.cls });
+    flap.setAttribute('aria-hidden', 'true');
+    clear(resultBox).append(h('div', { class: 'last ' + d.cls },
+      h('span', { class: 'last-l' }, 'Hasil terakhir'),
+      h('span', { class: 'last-d' }, h('span', { class: 'sr' }, d.label), flap),
+      h('span', { class: 'last-s tnum' }, `Skor risiko ${fmt2(p.risk_score.ensemble)}`),
+      name ? h('span', { class: 'last-n' }, name) : null,
+      pub ? flapButton(h('button', { class: 'fbtn sm', type: 'button', onclick: openResult }, h('span', { class: 'bl' }, 'Lihat hasil')))
+        : h('button', { class: 'btn sm', type: 'button', onclick: openResult }, 'Lihat hasil')));
+  }
+  const endBar = () => h('div', { class: 'bp-end' },
+    flapButton(h('button', { class: 'fbtn ink', type: 'button', onclick: () => dlg.close() }, h('span', { class: 'bl' }, 'Tutup'))));
 
   const modelSummary = (r) => {
     const top = r.proba[r.label];
@@ -501,14 +588,17 @@ export function mountGate(root) {
 
   async function run() {
     if (S.busy) return;
+    clearErr();
     const isDoc = S.mode === 'doc';
     let formFeatures = null, text = null;
     if (!isDoc) {
       const { out, bad, first } = collectForm();
       if (bad.length) {
         markValid();
-        clear(resultBox).append(h('div', { class: 'alert err', role: 'alert' }, icon('alert'),
-          h('div', null, h('strong', null, `Form belum lengkap: ${bad.length} field wajib perlu diperbaiki`), h('ul', { class: 'plain', style: 'margin:4px 0 0;padding-left:18px' }, bad.map((b) => h('li', null, b))))));
+        showErr(h('div', { class: 'alert err', role: 'alert' }, icon('alert'),
+          h('div', null, h('strong', null, `Form belum lengkap: ${bad.length} isian wajib perlu diperbaiki`),
+            h('ul', { class: 'plain', style: 'margin:4px 0 0;padding-left:18px' }, bad.slice(0, 4).map((b) => h('li', null, b)),
+              bad.length > 4 ? h('li', null, `dan ${bad.length - 4} isian lainnya`) : null))));
         const el = fieldEls[first];
         el.closest('details')?.setAttribute('open', '');
         const fx = el.hidden ? el.closest('.field').querySelector('.opt') : el; fx.scrollIntoView({ block: 'center', behavior: 'smooth' }); fx.focus({ preventScroll: true });
@@ -517,49 +607,62 @@ export function mountGate(root) {
       formFeatures = out;
     } else {
       text = buildReport();
-      if (!text.trim()) { clear(resultBox).append(errorBox({ message: 'Unggah minimal satu berkas atau tempel teks dokumen dulu.' })); return; }
-      if (text.length > MAX_CHARS) { clear(resultBox).append(errorBox({ message: `Teks ${fmtNum(text.length)} karakter, melebihi batas ${fmtNum(MAX_CHARS)}. Kurangi berkas atau potong teks.` })); return; }
+      if (!text.trim()) { showErr(errorBox({ message: 'Unggah minimal satu berkas atau tempel teks dokumen dulu.' })); return; }
+      if (text.length > MAX_CHARS) { showErr(errorBox({ message: `Teks ${fmtNum(text.length)} karakter, melebihi batas ${fmtNum(MAX_CHARS)}. Kurangi berkas atau potong teks.` })); return; }
     }
     const useLlm = isDoc ? true : S.useLlm;
     S.busy = true; submit.disabled = true; submit.textContent = 'Sedang menilai...';
 
-    const tracker = createTracker([
+    const checks = createChecks([
       isDoc
-        ? { key: 'prep', label: 'GenAI · Ekstraksi dokumen', where: 'genai/extractor.py · rekaman Qwen lokal' }
-        : { key: 'prep', label: 'Preprocessing · Lengkapi isian opsional', where: 'js/model/preprocessing.js' },
-      { key: 'ml', label: 'ML · Logistic Regression', where: 'js/model/ml.js' },
-      { key: 'dl', label: 'DL · MLP (PyTorch)', where: 'js/model/dl.js' },
-      { key: 'ens', label: 'Ensemble · Keputusan gate', where: 'js/model/ensemble.js' },
-      { key: 'memo', label: 'GenAI · Memo gate (RAG)', where: isDoc ? 'genai/recommender.py · rekaman Qwen lokal' : 'genai/recommender.py · butuh LLM lokal' },
+        ? { key: 'prep', label: 'GenAI · Ekstraksi dokumen', pub: 'Membaca dokumen proyek', where: 'genai/extractor.py · rekaman Qwen lokal',
+          fail: 'Dokumen ini belum dapat dibaca di situs demo. Pilih salah satu dari 3 dokumen contoh, lalu nilai ulang.' }
+        : { key: 'prep', label: 'Preprocessing · Lengkapi isian opsional', pub: 'Melengkapi data proyek', where: 'js/model/preprocessing.js',
+          fail: 'Data proyek tidak dapat diproses. Periksa isian, lalu nilai ulang.' },
+      { key: 'ml', label: 'ML · Logistic Regression', pub: 'Penilaian risiko pertama', where: 'js/model/ml.js', fail: RELOAD },
+      { key: 'dl', label: 'DL · MLP (PyTorch)', pub: 'Penilaian risiko kedua', where: 'js/model/dl.js', fail: RELOAD },
+      { key: 'ens', label: 'Ensemble · Keputusan gate', pub: 'Menggabungkan penilaian jadi keputusan', where: 'js/model/ensemble.js', fail: RELOAD },
+      { key: 'memo', label: 'GenAI · Memo gate (RAG)', pub: 'Menyusun memo mitigasi', where: isDoc ? 'genai/recommender.py · rekaman Qwen lokal' : 'genai/recommender.py · butuh LLM lokal',
+        fail: 'Memo gagal disusun. Keputusan gate tetap berlaku; nilai ulang untuk mendapatkan memo.',
+        na: 'Memo lengkap tersedia untuk dokumen contoh di tab Dari dokumen. Keputusan dan penyebab utama di bawah sudah dapat dipakai.' },
     ]);
-    const area = h('div', { class: 'stack', style: 'margin-top:16px', 'aria-live': 'polite' });
-    clear(resultBox).append(tracker.el, area);
-    resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const ver = verdictBlock();
+    const area = h('div', { class: 'bp-body' }, h('p', { class: 'bp-wait' }, 'Rincian hasil muncul setelah keputusan gate tersedia.'));
+    const proj = h('span', { class: 'bp-proj' }, isDoc ? 'Dokumen proyek' : 'Data proyek dari form');
+    clear(dlg).append(
+      h('div', { class: 'bp-top' }, h('h2', { id: 'bp-t' }, 'Pemeriksaan gate'), proj,
+        h('div', { class: 'bp-r' }, checks.total, h('button', { class: 'bp-x', type: 'button', 'aria-label': 'Tutup hasil penilaian', onclick: () => dlg.close() }, icon('x')))),
+      h('div', { class: 'bp-dark' }, checks.el, ver.el),
+      area);
+    dlg.scrollTop = 0;
+    openResult();
 
     try {
       // tahap 1: ekstraksi dokumen (GenAI) atau pelengkapan field form
       const prep = isDoc
-        ? await tracker.run('prep', () => api.genaiExtract(text),
+        ? await checks.run('prep', () => api.genaiExtract(text),
           (r) => `${TOTAL_FIELDS} atribut, ${r.extraction.assumed_fields.length} diasumsikan${r.model ? ' · ' + r.model : ''}`)
-        : await tracker.run('prep', () => api.featuresComplete(formFeatures),
+        : await checks.run('prep', () => api.featuresComplete(formFeatures),
           (r) => `${TOTAL_FIELDS} atribut, ${r.extraction.assumed_fields.length} diasumsikan`);
       const { features, extraction } = prep;
+      if (extraction?.project_name) proj.textContent = extraction.project_name;
 
       // ML dan DL: dua panggilan terpisah, dijalankan paralel
       await Promise.all([
-        tracker.run('ml', () => api.mlPredict(features), modelSummary).then((r) => tracker.relabel('ml', `ML · ${r.algorithm}`)),
-        tracker.run('dl', () => api.dlPredict(features), modelSummary).then((r) => tracker.relabel('dl', `DL · ${r.algorithm}`)),
+        checks.run('ml', () => api.mlPredict(features), modelSummary).then((r) => checks.relabel('ml', `ML · ${r.algorithm}`)),
+        checks.run('dl', () => api.dlPredict(features), modelSummary).then((r) => checks.relabel('dl', `DL · ${r.algorithm}`)),
       ]);
 
-      // ensemble: server menghitung ulang ML + DL dari fitur lalu memutuskan
-      const prediction = await tracker.run('ens', () => api.ensembleDecide(features),
+      // ensemble: menghitung ulang ML + DL dari fitur lalu memutuskan
+      const prediction = await checks.run('ens', () => api.ensembleDecide(features),
         (p) => `${DECISION[p.decision].label} · skor risiko ${fmt2(p.risk_score.ensemble)} · ML dan DL ${p.models_agree ? 'sepakat' : 'berbeda pendapat'}`);
       api.logAssessment(features, prediction);
+      await ver.show(prediction, (extraction?.assumed_fields || []).length >= MANY_ASSUMED);
       const memoSlot = h('div');
       const res = { input_mode: isDoc ? 'text' : 'form', features, extraction, prediction };
-      clear(area).append(...renderDecision(res, memoSlot));
-      hasResult = true; resultPub = document.body.classList.contains('public'); resultBox.querySelector('.stale')?.remove();
-      resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      clear(area).append(...renderDecision(res, memoSlot), endBar());
+      hasResult = true; resultPub = document.body.classList.contains('public');
+      drawLast(prediction, extraction?.project_name);
       memoSlot.append(h('div', { class: 'panel memo', role: 'status' }, h('div', { class: 'ph' }, 'Memo gate'),
         h('div', { class: 'memo-wait' }, h('strong', null, 'Memo gate sedang disusun…'),
           h('p', { class: 'small muted' }, 'Memo disusun dengan rujukan praktik manajemen proyek. Keputusan di atas sudah final dan tidak berubah.'),
@@ -567,7 +670,7 @@ export function mountGate(root) {
 
       // memo GenAI (RAG): kegagalan di sini tidak membatalkan keputusan
       try {
-        const rec = await tracker.run('memo', () => api.genaiMemo(features, extraction.assumed_fields, useLlm),
+        const rec = await checks.run('memo', () => api.genaiMemo(features, extraction.assumed_fields, useLlm),
           (r) => (r.generated_by === 'llm' ? `Disusun LLM${r.model ? ' · ' + r.model : ''}` : 'Disusun dari template') + ` · ${r.retrieved.length} rujukan KB`);
         clear(memoSlot).append(memoPanel(rec));
       } catch (err) {
@@ -582,9 +685,10 @@ export function mountGate(root) {
       // kegagalan sebelum keputusan tersedia: berhenti dan tampilkan galatnya
       const extra = err.status === 503 ? h('div', { class: 'small', style: 'margin-top:6px' },
         isDoc ? 'Pilih salah satu dari 3 dokumen contoh.' : 'Model tidak dapat dimuat.') : null;
-      clear(area).append(errorBox(err, extra));
+      ver.fail();
+      clear(area).append(errorBox(err, extra), endBar());
     } finally {
-      tracker.finish();
+      checks.finish();
       S.busy = false; submit.disabled = false; submit.textContent = 'Nilai proyek';
     }
   }
@@ -593,26 +697,13 @@ export function mountGate(root) {
   // Mengembalikan elemen-elemen hasil keputusan; memo diisi terpisah di `memoSlot` begitu tahap memo selesai.
   function renderDecision(res, memoSlot) {
     const p = res.prediction, ex = res.extraction;
-    const dec = DECISION[p.decision];
     const out = h('div', { class: 'stack' });
 
     const assumed = ex?.assumed_fields || [];
     const heavy = assumed.length >= MANY_ASSUMED;
-
-    out.append(h('div', { class: 'decision ' + dec.cls, role: 'group', 'aria-label': `Keputusan gate: ${dec.label}` },
-      h('div', { class: 'mark' }, icon(dec.icon)),
-      h('div', null,
-        h('div', { class: 'lab' }, 'KEPUTUSAN GATE'),
-        h('div', { class: 'verdict' }, dec.label),
-        h('p', { class: 'why' }, WHY[p.decision]),
-        ex?.project_name ? h('div', { class: 'small', style: 'margin-top:6px' }, `Proyek: ${ex.project_name}`) : null),
-      h('div', { class: 'score' },
-        h('div', { class: 'lab' }, 'SKOR RISIKO'),
-        h('div', { class: 'big' }, p.risk_score.ensemble.toFixed(2)),
-        h('div', { class: 'cls' }, `Kelas ${CLASS_LABEL[p.label] || p.label}`),
-        h('div', { class: 'meter', role: 'img', 'aria-label': `Skor risiko ${p.risk_score.ensemble.toFixed(2)} dari 1` }, h('i', { style: `width:${Math.round(p.risk_score.ensemble * 100)}%` })),
-        h('div', { class: 'sub' }, `Keyakinan ${pct(p.confidence, 0)}`, h('span', { class: 'tech' }, ` · model ${p.model_version}`))),
-      heavy ? h('div', { class: 'screening', role: 'alert' }, icon('warn'), 'Hanya cocok untuk penyaringan awal, bukan keputusan gate.') : null));
+    // Anggaran dari form diisi dalam Rupiah, jadi ditampilkan kembali dalam Rupiah. Dokumen sudah menyebut
+    // kursnya sendiri, jadi nilainya ditampilkan dalam USD seperti hasil ekstraksi, tanpa dikonversi ulang.
+    const money = (v) => (res.input_mode === 'form' ? `${fmtRpShort(toIdr(v))} (USD ${fmtNum(v)})` : `USD ${fmtNum(v)}`);
 
     // kelengkapan data (mode form dan dokumen)
     if (ex) {
@@ -638,7 +729,7 @@ export function mountGate(root) {
     // model
     out.append(
       h('div', { class: 'panel tech' }, h('h2', null, 'Probabilitas per model'), h('div', { class: 'pb' }, agreeBox(p), probsTable(p))),
-      h('div', { class: 'panel' }, h('h2', null, 'Faktor penentu risiko'), h('div', { class: 'pb' }, drivers(p))));
+      h('div', { class: 'panel' }, h('h2', null, 'Faktor penentu risiko'), h('div', { class: 'pb' }, drivers(p, money))));
 
     // memo
     out.append(memoSlot);
@@ -647,7 +738,7 @@ export function mountGate(root) {
     out.append(h('details', { class: 'panel grp', style: 'padding:0' },
       h('summary', { style: 'padding:12px 18px' }, `Data proyek yang dinilai (${Object.keys(res.features).length} isian)`),
       h('div', { class: 'pb' }, h('div', { class: 'feat-grid' }, Object.entries(res.features).map(([k, v]) =>
-        h('div', { class: assumed.includes(k) ? 'asm' : '' }, h('span', null, labelOf(k)), h('span', { class: 'tnum' }, v == null ? '(kosong)' : String(v))))))));
+        h('div', { class: assumed.includes(k) ? 'asm' : '' }, h('span', null, labelOf(k)), h('span', { class: 'tnum' }, v == null ? '(kosong)' : k === MONEY ? money(v) : String(v))))))));
 
     return Array.from(out.childNodes);
   }
@@ -657,6 +748,7 @@ export function mountGate(root) {
     NO_GO: 'Risiko tinggi. Proposal tidak disarankan diajukan dalam bentuk saat ini: lakukan revisi atau eskalasikan ke manajemen.',
   };
   function labelOf(name) {
+    if (name === MONEY) return 'Anggaran proyek';
     const s = S.schema; if (!s) return name;
     return (s.numeric[name] || s.ordinal[name] || s.nominal[name] || {}).label || name;
   }
@@ -684,7 +776,7 @@ export function mountGate(root) {
     t.append(tb);
     return h('div', { class: 'tablewrap' }, t);
   }
-  function drivers(p) {
+  function drivers(p, money = (v) => `USD ${fmtNum(v)}`) {
     if (!p.drivers?.length) return h('p', { class: 'muted' }, 'Tidak ada faktor yang dapat dijelaskan.');
     const maxI = Math.max(...p.drivers.map((d) => Math.abs(d.impact)), 1e-9);
     const sat = maxI < 0.005;
@@ -692,9 +784,11 @@ export function mountGate(root) {
     p.drivers.forEach((d) => {
       const up = d.impact >= 0;
       ul.append(h('li', null,
-        h('div', null, h('div', { class: 'nm' }, d.label), h('div', { class: 'val' }, `Proyek ini: ${lvl(d.value)} · umumnya: ${lvl(d.typical_value)}`)),
+        h('div', null, h('div', { class: 'nm' }, d.feature === MONEY ? 'Anggaran proyek' : d.label), h('div', { class: 'val' }, d.feature === MONEY && typeof d.value === 'number'
+          ? `Proyek ini: ${money(d.value)} · umumnya: ${money(d.typical_value)}`
+          : `Proyek ini: ${lvl(d.value)} · umumnya: ${lvl(d.typical_value)}`)),
         h('div', { class: 'track', role: 'img', 'aria-label': `${d.label}: ${d.direction}` }, h('i', { class: up ? 'up' : 'down', style: `left:0;width:${Math.max(3, (Math.abs(d.impact) / maxI) * 100)}%` })),
-        h('div', { class: 'dirn ' + (up ? 'up' : 'down') }, `${up ? '+' : '-'}${Math.abs(d.impact).toFixed(3)}`, h('small', null, up ? 'menaikkan risiko' : 'menurunkan risiko'))));
+        h('div', { class: 'dirn ' + (up ? 'up' : 'down') }, `${up ? '+' : '−'}${Math.abs(d.impact).toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`, h('small', null, up ? 'menaikkan risiko' : 'menurunkan risiko'))));
     });
     return h('div', null,
       h('p', { class: 'small muted', style: 'margin-bottom:6px' }, 'Seberapa besar tiap faktor menaikkan atau menurunkan skor risiko dibanding proyek pada umumnya.', h('span', { class: 'tech' }, ' Metode: occlusion terhadap nilai tipikal data latih.')),
@@ -742,7 +836,7 @@ export function mountGate(root) {
 
   // ---------- init ----------
   setMode('form');
-  Promise.all([api.schema(), loadDemoManifest()]).then(([schema, manifest]) => {
+  Promise.all([api.schema(), loadDemoManifest(), refreshKurs()]).then(([schema, manifest]) => {
     S.schema = schema; S.manifest = manifest;
     S.values = typicalValues();
     if (S.mode === 'form') clear(body).append(renderForm());
@@ -752,18 +846,7 @@ export function mountGate(root) {
 
   function showEmpty() {
     hasResult = false;
-    const tryRisky = () => { setMode('form'); fillAll(SAMPLE_RISKY); run(); };
-    clear(resultBox).append(h('div', { class: 'panel empty empty-v2' },
-      h('p', { class: 'eyebrow' }, 'Hasil penilaian'),
-      h('h2', null, 'Rekomendasi muncul di sini'),
-      h('p', null, 'Isi data proyek di atas atau pilih dokumen contoh, lalu tekan Nilai proyek.'),
-      h('div', { class: 'dec-preview', 'aria-hidden': 'true' },
-        h('span', { class: 'dp go' }, 'GO'), h('span', { class: 'dp cond' }, 'GO Bersyarat'), h('span', { class: 'dp nogo' }, 'NO-GO')),
-      h('ul', { class: 'empty-list' },
-        h('li', null, h('b', null, 'Keputusan'), ' layak diajukan, layak dengan syarat, atau perlu revisi.'),
-        h('li', null, h('b', null, 'Skor risiko'), ' beserta tingkat risiko proyek.'),
-        h('li', null, h('b', null, 'Penyebab utama'), ' dan saran mitigasi yang bisa dibahas tim.')),
-      h('button', { class: 'btn', onclick: tryRisky }, 'Coba dengan contoh proyek berisiko')));
+    clear(resultBox);
   }
 }
 

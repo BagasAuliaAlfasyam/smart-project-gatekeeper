@@ -4,16 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Smart Project Gatekeeper - Neuronworks</title>
-  <meta name="description" content="Gate risiko proyek: alur modelling (EDA, preprocessing, modeling, evaluasi), inferensi ML + DL, dan MLOps (data baru, retraining, registry, monitoring) di browser, dengan memo GenAI rekaman LLM lokal.">
+  <meta name="description" content="Smart Project Gatekeeper menilai risiko proyek sebelum proposal diajukan ke klien: GO, GO Bersyarat, atau NO-GO, lengkap dengan alasan dan syaratnya.">
+  <meta name="theme-color" content="#0e0e0e">
   <link rel="icon" href="data:,">
+  <link rel="preload" href="assets/fonts/BarlowCondensed-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/web.css">
+  <link rel="stylesheet" href="css/board.css">
 </head>
 <body>
   <a class="skip" href="#view">Lewati ke konten</a>
   <header class="pub-top" id="pub-top">
     <div class="pt-in">
       <a class="pt-brand" href="#/"><img src="assets/brand/neuronworks-logo.webp" alt="Neuronworks" width="120" height="27"><span>Smart Project Gatekeeper</span></a>
+      <p class="sign"><b>Gate</b><span>Persetujuan pimpinan</span></p>
+      <p class="pt-clock" id="pt-clock"></p>
       <nav class="pt-nav" aria-label="Menu publik">
         <a href="#/" data-pub="beranda">Beranda</a>
         <a href="#/coba" data-pub="coba">Coba gratis</a>

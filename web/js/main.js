@@ -5,6 +5,7 @@ import { STEPS, mountStep } from './alur.js';
 import { mountLanding, mountLogin, isAuthed, signOut } from './landing.js';
 import { MLOPS_STEPS, mountMlops } from './mlops_pages.js';
 import { onChange as onMlops, models as mlopsModels } from './mlops/service.js';
+import { bootLoader, clock, cursorMark } from './flap.js';
 
 const PUBLIC = new Set(['beranda', 'coba', 'masuk']);
 const MLOPS = new Set(MLOPS_STEPS.map((s) => s.id));
@@ -62,8 +63,10 @@ function render() {
     document.querySelectorAll('.pt-nav a').forEach((a) => {
       if (a.dataset.pub === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    if (key === 'beranda') { delete mounted.beranda; show('beranda', mountLanding); }
-    else if (key === 'masuk') { delete mounted.masuk; show('masuk', (el) => mountLogin(el, () => { location.hash = `#/${pendingNext}`; })); }
+    bootLoader();
+    // Beranda dan halaman masuk dibangun ulang setiap dibuka (tautan bergantung status login); halaman lama dibuang.
+    if (key === 'beranda') { mounted.beranda?.remove(); delete mounted.beranda; show('beranda', mountLanding); }
+    else if (key === 'masuk') { mounted.masuk?.remove(); delete mounted.masuk; show('masuk', (el) => mountLogin(el, () => { location.hash = `#/${pendingNext}`; })); }
     else show('gate', mountGate);
     window.scrollTo(0, 0);
     return;
@@ -113,6 +116,8 @@ async function showModel() {
 onMlops((w) => { if (w === 'registry') showModel(); });
 showModel();
 
+clock(document.getElementById('pt-clock'));
+cursorMark();
 window.addEventListener('hashchange', render);
 if (location.hash === '#/alur') history.replaceState(null, '', '#/eda');
 render();

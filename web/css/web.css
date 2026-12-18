@@ -559,6 +559,12 @@ details.grp .gt { font-size: 1.0625rem; font-weight: 650; }
 .field input.rng { border: 0; min-height: 0; height: 22px; padding: 0; background: none; border-radius: 0; }
 .numrow { grid-template-columns: 140px minmax(0, 1fr); align-items: center; gap: 14px; }
 .field.num .hint { margin-top: 2px; }
+/* anggaran dalam Rupiah: angka panjang, tampil ringkas di bawahnya bersama kurs yang dipakai */
+.numrow:has(.money) { grid-template-columns: 196px minmax(0, 1fr); }
+.rp-out { margin-top: 6px; font-weight: 650; font-size: .9375rem; color: var(--text); }
+.rp-out:empty { display: none; }
+.field .kurs { margin-top: 2px; font-size: .8125rem; color: #5b554f; }
+@media (max-width: 480px) { .numrow:has(.money) { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
 
 /* ---------- MLOps (data baru, retraining, registry, monitoring) ---------- */
 .mlops-sum { position: static; box-shadow: none; }
