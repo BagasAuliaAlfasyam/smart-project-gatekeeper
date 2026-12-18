@@ -11,7 +11,7 @@ import { Preprocessor } from './model/preprocessing.js';
 import { MLModel } from './model/ml.js';
 import { DLModel } from './model/dl.js';
 import { Ensemble } from './model/ensemble.js';
-import { defaultsFrom } from './config.js';
+import { defaultsFrom, specFrom } from './config.js';
 
 export const PARTS = ['preprocessing', 'ml', 'dl', 'ensemble'];
 
@@ -32,17 +32,19 @@ class Engine {
     this.version = parts.ensemble.model_version;
     this.classes = this.ens.classes;
     this.f = this.pre.f;
-    this.defaults = defaultsFrom(parts);
+    this.defaults = defaultsFrom(parts);   // blok `config` tiap file (bawaan config.py backend)
+    this.spec = specFrom(parts);           // blok `config_spec` (aturan validasi)
   }
 
-  /** Terapkan konfigurasi inferensi (lihat config.js). Tanpa argumen: kembali ke bawaan file JSON. */
+  /** Terapkan bagian inference dari profil konfigurasi (lihat config.js). Tanpa argumen: bawaan file JSON. */
   configure(cfg = this.defaults) {
-    this.pre.fillOptional = cfg.pre.fill_optional;
-    const wml = !cfg.ml.enabled ? 0 : (!cfg.dl.enabled ? 1 : cfg.ens.w_ml);
+    const ens = cfg.ensemble.inference, useMl = cfg.ml.inference.enabled, useDl = cfg.dl.inference.enabled;
+    this.pre.fillOptional = cfg.preprocessing.inference.fill_optional;
+    const wml = !useMl ? 0 : (!useDl ? 1 : ens.w_ml);
     this.ens.weights = { ml: wml, dl: 1 - wml };
-    this.ens.decisionMap = cfg.ens.decision_map;
-    this.ens.setRiskClasses(cfg.ens.risk_classes);
-    this.ens.topK = cfg.ens.top_k;
+    this.ens.decisionMap = ens.decision_map;
+    this.ens.setRiskClasses(ens.risk_classes);
+    this.ens.topK = ens.top_k;
     return this;
   }
 

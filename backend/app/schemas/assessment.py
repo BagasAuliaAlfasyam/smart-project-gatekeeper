@@ -32,10 +32,16 @@ def _feature_fields(optional: frozenset[str] = frozenset()) -> dict:
     return fields
 
 
+def complete_optional() -> frozenset[str]:
+    """Field yang boleh kosong setelah tahap lengkapi. Bila config.FILL_OPTIONAL dimatikan (lewat profil
+    konfigurasi, diterapkan sebelum modul ini dimuat), field FILLABLE_OPTIONAL boleh kosong dan diimputasi tiap model."""
+    return frozenset() if config.FILL_OPTIONAL else frozenset(config.FILLABLE_OPTIONAL)
+
+
 ProjectFeatures = create_model(
     "ProjectFeatures",
     __doc__="Atribut proyek pada gate (nama field identik dengan kolom dataset).",
-    **_feature_fields(),
+    **_feature_fields(complete_optional()),
 )
 
 # Input form /assess: field opsional boleh kosong (diisi nilai tipikal atau dibiarkan kosong di service).

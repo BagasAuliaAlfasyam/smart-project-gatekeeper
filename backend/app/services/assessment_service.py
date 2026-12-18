@@ -128,10 +128,14 @@ def _fill_optional(features: dict, reference: dict) -> tuple[dict, list[str]]:
     """Isi field opsional yang kosong dengan nilai tipikal training (sama seperti ekstraksi dokumen).
 
     Mengembalikan (fitur lengkap, daftar field yang diasumsikan). Ordinal nullable tidak diisi.
+    Bila config.FILL_OPTIONAL False, field kosong dibiarkan None dan diimputasi oleh tiap model.
     """
     filled, assumed = dict(features), []
     for col in config.FILLABLE_OPTIONAL:
         if filled.get(col) is None:
-            filled[col] = typical_value(reference, col)
-            assumed.append(col)
+            if config.FILL_OPTIONAL:
+                filled[col] = typical_value(reference, col)
+                assumed.append(col)
+            else:
+                filled[col] = None
     return filled, assumed

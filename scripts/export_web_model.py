@@ -5,6 +5,10 @@ Menghasilkan:
   web/data/model/ml.json             Logistic Regression: imputer, scaler, koefisien (web/js/model/ml.js)
   web/data/model/dl.json             MLP: normalisasi input dan bobot tiap layer (web/js/model/dl.js)
   web/data/model/ensemble.json       bobot ensemble, keputusan gate, penjelasan (web/js/model/ensemble.js)
+  web/data/model/genai.json          pengaturan GenAI (tidak berjalan di browser; situs memakai rekaman)
+  web/data/model/mlops.json          pengaturan MLOps (hanya backend lokal)
+Setiap file juga memuat `config` (nilai config.py proses itu dalam bentuk profil) dan `config_spec`
+(tipe dan rentang tiap parameter) dari app/core/profile.py; dibaca web/js/config.js untuk panel konfigurasi.
   web/data/schema.json               keluaran persis GET /api/meta/schema
 
 Pemakaian (dari root repo):
@@ -26,6 +30,7 @@ from app.ensemble import config as ens_config  # noqa: E402
 from app.dl import config as dl_config  # noqa: E402
 from app.ml import config as ml_config  # noqa: E402
 from app.genai import config as genai_config  # noqa: E402
+from app.core import profile  # noqa: E402
 from app.ensemble.predictor import Predictor  # noqa: E402
 from app.preprocessing.features import ENGINEERED_FEATURES, FEATURE_LABELS, feature_names  # noqa: E402
 from app.mlops import registry  # noqa: E402
@@ -172,6 +177,15 @@ def main() -> None:
             "recordings": "data/demo/<id>.json",
         },
     }
+
+    # ---- MLOps: hanya backend lokal ----
+    files["mlops.json"] = {
+        "tasks": ["Validation gate sebelum promosi model", "Monitoring drift (PSI)", "Pemicu retraining"],
+    }
+    # ---- config tiap proses (bentuk profil) + aturan validasinya ----
+    cur = profile.current()
+    for proc in profile.PROCESSES:
+        files[f"{proc}.json"] |= {"config": cur[proc], "config_spec": profile.SPEC[proc]}
 
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     for name, body in files.items():

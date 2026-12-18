@@ -176,6 +176,9 @@ FILLABLE_OPTIONAL = [
     "Market_Volatility", "Industry_Volatility", "Seasonal_Risk_Factor", "Organizational_Change_Frequency",
     "Vendor_Reliability_Score",
 ]
+# Form: isi FILLABLE_OPTIONAL yang kosong dengan nilai tipikal. False = biarkan kosong, lalu tiap model
+# mengimputasinya sendiri (median untuk ML, nilai fill untuk DL).
+FILL_OPTIONAL = True
 OPTIONAL_FEATURES: list[str] = FILLABLE_OPTIONAL + NULLABLE_ORDINALS
 REQUIRED_FEATURES: list[str] = [c for c in RAW_FEATURES if c not in OPTIONAL_FEATURES]
 assert set(OPTIONAL_FEATURES) <= set(RAW_FEATURES) and len(REQUIRED_FEATURES) == 32

@@ -17,7 +17,7 @@ import threading
 import traceback
 from typing import Callable
 
-from app.core import config
+from app.core import config, profile
 from app.mlops import config as mlops_config
 from app.ensemble import config as ens_config
 from app.dl import config as dl_config
@@ -179,4 +179,6 @@ def _model_card(run_id, trigger, data_hash, sources, df, result, gate) -> dict:
         "feature_names": result["feature_names"],
         "gate": gate,
         "seed": config.RANDOM_SEED,
+        "config": profile.current(),            # config semua proses saat model ini dilatih
+        "config_profile": profile.ACTIVE,       # profil dari env CONFIG_PROFILE, None = config.py apa adanya
     }

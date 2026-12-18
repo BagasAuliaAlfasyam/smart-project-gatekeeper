@@ -1,5 +1,5 @@
 import { api, loadDemoManifest, loadDemoFile } from './api.js';
-import { onConfig, isDefault, resetConfig, describeChanges } from './config.js';
+import { onConfig, inferenceIsDefault, resetConfig, describeChanges, activeProfile, isDirty, offlineChanges, getConfig, PROCESSES, DEFAULT_ID } from './config.js';
 import { h, clear, icon, pct, fmtNum, DECISION, CLASS_LABEL, CLASS_COLOR, errorBox } from './util.js';
 
 const MAX_CHARS = 40000;
@@ -117,27 +117,36 @@ export function mountGate(root) {
   root.append(cfgBar);
   const CFG_LABELS = { ...CLASS_LABEL, GO: 'GO', GO_BERSYARAT: 'GO Bersyarat', NO_GO: 'NO-GO' };
   function drawCfgBar() {
-    const dflt = isDefault();
+    const dflt = inferenceIsDefault(), prof = activeProfile(), dirty = isDirty();
+    const nOff = offlineChanges().length;
+    const atBase = prof.id === DEFAULT_ID && !dirty;
     clear(cfgBar).append(
-      h('span', { class: 'cfg-l' }, 'Konfigurasi inferensi'),
-      dflt ? h('span', { class: 'cfg-v' }, 'Bawaan v001, sama dengan file config backend')
+      h('span', { class: 'cfg-l' }, 'Profil konfigurasi'),
+      h('span', { class: 'cfg-p' }, prof.name, dirty ? h('small', null, 'belum disimpan') : null),
+      dflt ? h('span', { class: 'cfg-v' }, `Inferensi sama dengan bawaan v001${nOff ? `; ${nOff} parameter training/backend diubah, tidak memengaruhi hasil di sini` : ''}`)
         : h('span', { class: 'cfg-v changed' }, 'Diubah: ' + describeChanges(undefined, CFG_LABELS).join('; ')),
       h('span', { class: 'cfg-a' },
         h('a', { class: 'btn sm', href: '#/modeling' }, 'Ubah konfigurasi'),
-        dflt ? null : h('button', { class: 'btn sm', onclick: () => resetConfig() }, 'Kembali ke bawaan')));
+        atBase ? null : h('button', { class: 'btn sm', onclick: () => resetConfig() }, 'Kembali ke bawaan')));
   }
   let hasResult = false, resultPub = null;
   // Halaman publik dan dashboard teknis memakai tampilan yang sama. Saat berpindah, perkiraan dihitung ulang
   // dengan konfigurasi halaman tujuan, dan hasil yang dibuat dengan konfigurasi kustom tidak ikut terbawa.
   window.addEventListener('hashchange', () => {
     const pub = document.body.classList.contains('public');
-    if (hasResult && resultPub !== pub && !isDefault()) showEmpty();
+    if (hasResult && resultPub !== pub && !inferenceIsDefault()) showEmpty();
     scheduleLive();
   });
+  // Hanya bagian inference yang memengaruhi hasil di browser; parameter training/backend tidak.
+  const infKey = () => { const c = getConfig(); return JSON.stringify(PROCESSES.map((p) => c[p].inference)); };
+  let lastInf = null;
   api.health().then(() => {
-    drawCfgBar();
+    drawCfgBar(); lastInf = infKey();
     onConfig(() => {
-      drawCfgBar(); scheduleLive();
+      drawCfgBar();
+      const k = infKey();
+      if (k === lastInf) return;
+      lastInf = k; scheduleLive();
       if (hasResult && !resultBox.querySelector('.stale')) resultBox.prepend(h('div', { class: 'alert info stale tech', role: 'status' }, icon('info'),
         h('span', null, 'Konfigurasi berubah setelah penilaian ini. Tekan Nilai proyek lagi untuk memakai konfigurasi baru.')));
     });

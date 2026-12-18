@@ -78,6 +78,12 @@ docs/api.md     referensi API
 
 Setiap proses (ML, DL, ensemble, GenAI, MLOps) punya `config.py` sendiri di foldernya; `core/config.py` hanya berisi pengaturan yang dipakai bersama. Urutan prosesnya disambung oleh `mlops/training.py` (training) dan `ensemble/predictor.py` (inferensi).
 
+Nilai `config.py` semua proses juga bisa ditimpa dengan satu **profil konfigurasi** (file JSON, dibuat dari panel Konfigurasi per proses di situs, menu Ekspor JSON). Format, tipe, dan rentang tiap parameternya ditentukan di `core/profile.py`; profil yang tidak valid ditolak seluruhnya. Profil diterapkan saat paket `app` dimuat, dan profil yang dipakai ikut dicatat di model card:
+
+```bash
+CONFIG_PROFILE=gatekeeper-config-nama-profil.json .venv/bin/python backend/scripts/run_pipeline.py --force
+```
+
 Referensi API lengkap: [docs/api.md](docs/api.md). Konteks produk: [PRODUCT.md](PRODUCT.md).
 
 ## Menjalankan lokal
@@ -107,6 +113,7 @@ Jika `make train` dilewati, model dilatih otomatis di latar belakang saat server
 | `LLM_MAX_CALLS_PER_HOUR` | `60` | Batas panggilan LLM per jam untuk seluruh pengguna (0 = tanpa batas). Jika habis, memo memakai template dan mode dokumen mengembalikan HTTP 429 |
 | `AUTO_RETRAIN_ON_DRIFT` | `false` | Retraining otomatis saat drift terdeteksi |
 | `RETRAIN_INTERVAL_HOURS` | `0` | Interval retraining terjadwal (0 = mati) |
+| `CONFIG_PROFILE` | (kosong) | Path file profil konfigurasi (hasil Ekspor JSON di situs) yang menimpa nilai `config.py` tiap proses |
 | `USD_IDR_RATE` | `16000` | Kurs konversi nilai Rupiah ke USD pada ekstraksi dokumen |
 | `PORT` | `7860` | Port server di dalam container |
 
@@ -146,7 +153,7 @@ Model dilatih dari dataset Kaggle **"Project management Risk Raw"** (4.000 proye
 Folder `web/` adalah situs statis tanpa backend untuk live demo publik, terpasang di https://smart-project-gatekeeper-web.vercel.app:
 
 - **Alur Modelling**: EDA, preprocessing, modeling, dan evaluasi model v001, dengan angka dari `web/data/modelling.json`.
-- **Inferensi**: preprocessing, ML (Logistic Regression), DL (MLP), dan ensemble dijalankan langsung di browser. Setiap proses punya modul sendiri di `web/js/model/` dan parameter sendiri di `web/data/model/` (`preprocessing.json`, `ml.json`, `dl.json`, `ensemble.json`); `web/js/engine.js` hanya menyambungkan urutannya. Hasilnya identik dengan backend Python (uji: `scripts/check_web_parity.mjs`, 320 baris, selisih 0). Panel *Konfigurasi per proses* di halaman Modeling menampilkan file backend, file parameter, dan modul browser tiap proses, termasuk GenAI (`genai.json`: pengaturan RAG dan knowledge base; memo di situs memakai rekaman LLM lokal). Parameter inferensi bisa diubah langsung di panel itu tanpa training ulang: isi otomatis isian opsional, ML/DL aktif, bobot ensemble, peta keputusan per kelas, kelas skor risiko, dan jumlah faktor penentu (`web/js/config.js`). Dampaknya terlihat di tabel proyek contoh dan ikut dipakai halaman Penilaian proyek; perubahan hanya berlaku di browser untuk sesi itu, dan halaman publik selalu memakai nilai bawaan.
+- **Inferensi**: preprocessing, ML (Logistic Regression), DL (MLP), dan ensemble dijalankan langsung di browser. Setiap proses punya modul sendiri di `web/js/model/` dan parameter sendiri di `web/data/model/` (`preprocessing.json`, `ml.json`, `dl.json`, `ensemble.json`); `web/js/engine.js` hanya menyambungkan urutannya. Hasilnya identik dengan backend Python (uji: `scripts/check_web_parity.mjs`, 320 baris, selisih 0). Panel *Konfigurasi per proses* di halaman Modeling menampilkan file backend, file parameter, dan modul browser tiap proses, termasuk GenAI (`genai.json`: pengaturan RAG dan knowledge base; memo di situs memakai rekaman LLM lokal) dan MLOps (`mlops.json`: validation gate, drift, retraining). Semua parameter tiap proses bisa diubah di panel itu, lewat formulir atau editor JSON, dan disimpan sebagai profil (buat, ubah, ganti nama, hapus, ekspor, impor; `web/js/config.js`). Bawaan dan aturan validasinya dibaca dari blok `config` dan `config_spec` di file JSON tiap proses, yang diekspor dari `backend/app/core/profile.py`. Bagian *inference* (isi otomatis isian opsional, ML/DL aktif, bobot ensemble, peta keputusan per kelas, kelas skor risiko, jumlah faktor penentu) langsung berlaku di browser; dampaknya terlihat di tabel proyek contoh dan ikut dipakai halaman Penilaian proyek. Bagian *training* (split data, kandidat dan hyperparameter ML, arsitektur dan training MLP) serta *backend* (GenAI, MLOps) dipakai backend lokal lewat `CONFIG_PROFILE`. Profil disimpan di browser (localStorage), bukan di server, dan halaman publik selalu memakai nilai bawaan.
 - **GenAI**: ekstraksi dokumen dan memo untuk 3 dokumen contoh adalah rekaman keluaran LLM lokal (`web/data/demo/*.json`). Input form tidak mendapat memo di situs statis karena memo butuh LLM yang berjalan di server.
 
 Deploy: import repo ke Vercel, Root Directory `web`, Framework Preset `Other`, tanpa build command. Backend dan LLM tidak diekspos ke internet.

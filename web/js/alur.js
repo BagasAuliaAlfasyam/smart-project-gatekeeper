@@ -2,7 +2,11 @@
 // Semua angka dibaca dari data/modelling.json (scripts/build_web_data.py, dari dataset dan model card v001).
 import { h, clear, icon, fmtNum, pct, CLASS_COLOR, CLASS_LABEL } from './util.js';
 import { loadEngine } from './engine.js';
-import { initConfig, getConfig, defaultConfig, updateConfig, resetConfig, isDefault, onConfig, describeChanges } from './config.js';
+import {
+  initConfig, getConfig, defaultConfig, getSpec, updateConfig, setProcess, discardChanges, isDefault, inferenceIsDefault, isDirty, onConfig,
+  describeChanges, offlineChanges, profileList, activeProfile, useProfile, createProfile, saveProfile, renameProfile, deleteProfile,
+  exportDoc, importText, DEFAULT_NAME,
+} from './config.js';
 import { SAMPLE_RISKY, SAMPLE_SAFE } from './gate.js';
 
 export const STEPS = [
@@ -25,8 +29,8 @@ let engP;
 const engine = () => (engP ||= loadEngine('data/model'));
 
 // ---------- komponen kecil ----------
-function seg(label, options, value, onChange) {
-  const btns = options.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === value), dataset: { v } }, t));
+function seg(label, options, value, onChange, key = null) {
+  const btns = options.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === value), dataset: key ? { v, k: `${key}-${v}` } : { v } }, t));
   btns.forEach((b) => b.addEventListener('click', () => {
     btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     onChange(b.dataset.v);
@@ -274,23 +278,128 @@ function trainingChart(hist, best) {
   return box;
 }
 
-// Konfigurasi per proses: setiap proses punya folder + config di backend, file parameter di web,
-// dan modul JS sendiri. Nilai di panel dibaca langsung dari file-file itu.
+// ---------- Konfigurasi per proses ----------
+// Setiap proses punya folder dan config.py di backend, file JSON di web, dan modul JS sendiri. Panel ini membaca
+// bawaan dan aturan validasinya dari file JSON itu (blok config dan config_spec), dan menyimpan profil di browser
+// (config.js). Profil hasil Ekspor JSON bisa dipakai backend lokal untuk training ulang (env CONFIG_PROFILE).
 const n2 = (v) => Number(v).toLocaleString('id-ID', { maximumFractionDigits: 4 });
 const PIPE_NAMES = { median_imputer: 'Median imputer', standard_scaler: 'Standard scaler', logistic_regression: 'Logistic Regression' };
-function fileCol(label, path, note, href) {
+const PROC_TABS = [['preprocessing', 'Preprocessing'], ['ml', 'ML'], ['dl', 'DL'], ['ensemble', 'Ensemble'], ['genai', 'GenAI'], ['mlops', 'MLOps']];
+const SEC_INFO = {
+  inference: ['Berlaku langsung', 'dihitung ulang di browser, tanpa training ulang'],
+  training: ['Parameter training', 'dipakai saat training ulang di backend lokal; model v001 di situs ini tidak berubah'],
+  backend: ['Parameter backend lokal', 'hanya berjalan di backend lokal; tidak memengaruhi hasil di situs ini'],
+};
+// label dan keterangan tiap parameter training/backend
+const PARAM = {
+  'preprocessing.training.random_seed': ['Random seed', 'Dipakai split data, ML, dan DL.'],
+  'preprocessing.training.holdout_modulo': ['Pembagi data uji', 'Baris uji: hash(Project_ID) mod n = 0. Nilai 5 berarti sekitar 20%.'],
+  'preprocessing.training.val_size': ['Porsi validasi', 'Dari data di luar data uji, untuk early stopping DL.'],
+  'ml.training.cv_folds': ['Jumlah fold CV', 'Cross-validation untuk memilih kandidat.'],
+  'ml.training.cv_scoring': ['Metrik seleksi', 'Skor CV yang dipakai memilih kandidat terbaik.'],
+  'ml.training.candidates': ['Kandidat dan hyperparameter', 'Untuk menambah atau menghapus hyperparameter, pakai tampilan JSON.'],
+  'dl.training.hidden_layers': ['Hidden layer', 'Jumlah neuron per layer, pisahkan dengan koma.'],
+  'dl.training.dropout': ['Dropout', ''],
+  'dl.training.lr': ['Learning rate', ''],
+  'dl.training.weight_decay': ['Weight decay', ''],
+  'dl.training.batch_size': ['Batch size', ''],
+  'dl.training.max_epochs': ['Epoch maksimum', ''],
+  'dl.training.patience': ['Patience early stopping', 'Berhenti bila AUC validasi tidak naik selama n epoch.'],
+  'genai.backend.rag_top_k': ['Potongan untuk faktor risiko', 'Jumlah potongan knowledge base per memo.'],
+  'genai.backend.rag_gate_top_k': ['Potongan untuk kriteria gate', 'Tambahan, tanpa duplikat.'],
+  'genai.backend.usd_idr_rate': ['Kurs USD ke Rupiah', 'Untuk mengonversi nilai BoQ dalam Rupiah.'],
+  'genai.backend.llm_timeout_s': ['Batas waktu LLM (detik)', ''],
+  'genai.backend.llm_max_calls_per_hour': ['Batas panggilan LLM per jam', '0 berarti tanpa batas.'],
+  'mlops.backend.gate_min_roc_auc': ['ROC AUC minimum', 'Syarat promosi model ke production.'],
+  'mlops.backend.gate_min_f1': ['F1 macro minimum', 'Syarat promosi model ke production.'],
+  'mlops.backend.gate_max_regression': ['Penurunan AUC maksimum', 'Dibanding model production saat ini.'],
+  'mlops.backend.drift_min_samples': ['Sampel minimum cek drift', ''],
+  'mlops.backend.drift_window': ['Jendela drift', 'Jumlah prediksi terakhir yang dibandingkan.'],
+  'mlops.backend.psi_warn': ['PSI peringatan', ''],
+  'mlops.backend.psi_alert': ['PSI alert', 'Harus lebih besar dari PSI peringatan.'],
+  'mlops.backend.drift_alert_feature_ratio': ['Rasio fitur untuk alert drift', 'Alert bila porsi fitur dengan PSI di atas batas alert mencapai nilai ini.'],
+  'mlops.backend.auto_retrain_on_drift': ['Retraining otomatis saat drift', ''],
+  'mlops.backend.retrain_interval_hours': ['Interval retraining terjadwal (jam)', '0 berarti scheduler mati.'],
+};
+const TRAIN_CMD = 'CONFIG_PROFILE=<file>.json python backend/scripts/run_pipeline.py --force';
+
+const getPath = (o, path) => path.split('.').reduce((a, k) => a?.[k], o);
+function setPath(o, path, v) { const ks = path.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; }
+const sameV = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const fmtVal = (v) => (v === undefined ? 'tidak ada' : Array.isArray(v) ? v.join(', ') : v === null ? 'null'
+  : typeof v === 'boolean' ? (v ? 'aktif' : 'mati') : typeof v === 'number' ? v.toLocaleString('id-ID', { maximumFractionDigits: 6 }) : String(v));
+const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'profil';
+const fmtTime = (iso) => new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function btn(label, k, onclick, cls = '') { return h('button', { type: 'button', class: `btn sm ${cls}`.trim(), dataset: { k }, onclick }, label); }
+function fileCol(label, path, note, href, plain = false) {
   return h('div', { class: 'pf' }, h('span', { class: 'pf-l' }, label),
-    href ? h('a', { class: 'pf-p', href, target: '_blank', rel: 'noopener' }, path) : h('span', { class: 'pf-p' }, path),
+    href ? h('a', { class: 'pf-p', href, target: '_blank', rel: 'noopener' }, path) : h('span', { class: 'pf-p' + (plain ? ' plain' : '') }, path),
     note ? h('span', { class: 'pf-n' }, note) : null);
 }
 function kv(rows) {
   return h('dl', { class: 'kv proc-kv' }, ...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
 }
+/** Gambar ulang isi box sambil menjaga fokus keyboard pada kontrol yang sama (atribut data-k). */
+function keepFocus(box, render, fallback = null) {
+  const k = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+  render();
+  if (k) (box.querySelector(`[data-k="${CSS.escape(k)}"]`) || (fallback && box.querySelector(`[data-k="${fallback}"]`)))?.focus({ preventScroll: true });
+}
+function errList(text, list) {
+  const items = list || [];
+  return h('div', { class: 'alert err small', role: 'alert' }, icon('alert'), h('div', null, h('strong', null, text),
+    items.length ? h('ul', { class: 'plain err-ul' }, ...items.slice(0, 6).map((e) => h('li', null, e)), items.length > 6 ? h('li', null, `dan ${items.length - 6} lainnya`) : null) : null));
+}
+
+let fieldUid = 0;
+/** Satu isian parameter, dibentuk dari aturannya. commit(nilai) mengembalikan daftar kesalahan ([] = dipakai). */
+function paramField(path, spec, value, dflt, commit, label = null, hint = null) {
+  const [lab, hn] = label ? [label, hint || ''] : (PARAM[path] || [path.split('.').pop(), '']);
+  const id = `pf${++fieldUid}`;
+  const err = h('p', { class: 'pfield-err', id: `${id}e`, role: 'alert', hidden: true });
+  const note = h('small', { id: `${id}n` });
+  const wrap = h('div', { class: 'pfield' + (spec.type === 'bool' ? ' is-bool' : '') });
+  const sync = (v) => {
+    const changed = !sameV(v, dflt);
+    wrap.classList.toggle('changed', changed);
+    note.textContent = [hn, changed ? `Bawaan: ${fmtVal(dflt)}.` : ''].filter(Boolean).join(' ');
+  };
+  let input;
+  const done = (v) => {
+    const errs = commit(v);
+    err.hidden = !errs.length;
+    // di dalam isian, jalur kunci tidak perlu diulang
+    err.textContent = errs.map((e) => (e.startsWith(`${path}: `) ? e.slice(path.length + 2) : e)).map((e) => e[0].toUpperCase() + e.slice(1)).join('. ');
+    input.setAttribute('aria-invalid', String(!!errs.length));
+    if (!errs.length) sync(v);
+  };
+  const a = { id, dataset: { k: path }, 'aria-describedby': `${id}n ${id}e`, autocomplete: 'off' };
+  if (spec.type === 'bool') {
+    input = h('input', { ...a, type: 'checkbox', checked: value, onchange: (e) => done(e.target.checked) });
+  } else if (spec.type === 'enum') {
+    input = h('select', { ...a, onchange: (e) => done(e.target.value) }, ...spec.options.map((o) => h('option', { value: o, selected: o === value }, o)));
+  } else if (spec.type === 'int_list') {
+    input = h('input', { ...a, type: 'text', inputmode: 'numeric', value: value.join(', '),
+      onchange: (e) => done(e.target.value.split(/[\s,]+/).filter(Boolean).map(Number)) });
+  } else if (spec.type === 'text') {
+    input = h('input', { ...a, type: 'text', value: value ?? '', placeholder: 'null', onchange: (e) => done(e.target.value.trim() === '' ? null : e.target.value.trim()) });
+  } else {
+    const ranged = spec.type === 'int' || spec.type === 'num';
+    input = h('input', { ...a, type: 'number', step: spec.type === 'int' ? 1 : 'any', min: ranged ? spec.min : null, max: ranged ? spec.max : null, value,
+      onchange: (e) => done(e.target.value.trim() === '' ? NaN : Number(e.target.value)) });
+  }
+  sync(value);
+  if (spec.type === 'bool') wrap.append(h('label', { class: 'pfield-chk', for: id }, input, h('span', null, lab)), note, err);
+  else wrap.append(h('label', { for: id }, lab), input, note, err);
+  return wrap;
+}
+
 async function procBox(d) {
-  const [eng, gen, idx] = await Promise.all([engine(), fetch('data/model/genai.json').then((r) => r.json()), fetch('demo/index.json').then((r) => r.json())]);
-  initConfig(eng.defaults);
+  const getJ = async (u) => (await fetch(u)).json();
+  const [eng, gen, ops, idx] = await Promise.all([engine(), getJ('data/model/genai.json'), getJ('data/model/mlops.json'), getJ('demo/index.json')]);
+  await initConfig(eng);
   const demos = await Promise.all(idx.map(async (p) => {
-    const j = await (await fetch(`data/demo/${p.id}.json`)).json();
+    const j = await getJ(`data/demo/${p.id}.json`);
     return { id: p.id, title: p.title.split(' — ')[0], features: j.features, llm: String(j.llm_model || '').split('-').slice(0, 3).join('-'), at: j.recorded_at, s: j.elapsed_s, n: j.recommendation?.retrieved?.length };
   }));
   const F = eng.pre.f, L = eng.pre.labels || {}, ml = eng.ml.p, dl = eng.dl.p, ens = eng.ens.p, mod = d.modeling;
@@ -300,62 +409,60 @@ async function procBox(d) {
   const DEC_OPTS = [['GO', 'GO'], ['GO_BERSYARAT', 'GO Bersyarat'], ['NO_GO', 'NO-GO']];
   const lin = dl.layers.filter((l) => l.type === 'linear');
   const dlLayers = dl.layers.map((l) => (l.type === 'linear' ? `Linear ${l.W[0].length}→${l.W.length}` : l.type === 'batchnorm' ? 'BatchNorm' : 'ReLU')).join(' · ');
+  const f2 = (v) => Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const set = (fn) => updateConfig(fn);
 
-  // ---- kontrol yang bisa diubah (berlaku langsung, tanpa training ulang) ----
-  function toggle(label, checked, onChange, disabled = false, hint = null) {
+  // ---- bagian inference: kontrol yang berlaku langsung ----
+  function toggle(label, checked, onChange, disabled, hint, k) {
     return h('label', { class: 'ctl ctl-switch' + (disabled ? ' off' : '') },
-      h('input', { type: 'checkbox', checked, disabled, onchange: (e) => onChange(e.target.checked) }),
+      h('input', { type: 'checkbox', checked, disabled, dataset: { k }, onchange: (e) => onChange(e.target.checked) }),
       h('span', { class: 'sw', 'aria-hidden': 'true' }),
       h('span', { class: 'ctl-t' }, h('b', null, label), hint ? h('small', null, hint) : null));
   }
-  function rangeCtl(label, value, min, max, step, fmt, onChange, disabled = false, hint = null) {
+  function rangeCtl(label, value, min, max, step, fmt, onChange, disabled, hint, k) {
     const out = h('output', { class: 'ctl-o tnum' }, fmt(value));
-    const inp = h('input', { type: 'range', min, max, step, value, disabled, 'aria-label': label,
+    const inp = h('input', { type: 'range', min, max, step, value, disabled, 'aria-label': label, dataset: { k },
       oninput: (e) => { out.textContent = fmt(Number(e.target.value)); },
       onchange: (e) => onChange(Number(e.target.value)) });
     return h('div', { class: 'ctl ctl-range' + (disabled ? ' off' : '') },
       h('span', { class: 'ctl-t' }, h('b', null, label), hint ? h('small', null, hint) : null), h('div', { class: 'ctl-rr' }, inp, out));
   }
-  const f2 = (v) => Number(v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const EDIT = {
-    pre: (c) => [
-      toggle('Isi isian opsional yang kosong dengan nilai tipikal', c.pre.fill_optional, (v) => set((x) => { x.pre.fill_optional = v; }), false,
-        `Bawaan: aktif. Bila dimatikan, ${F.fillable_optional.length} isian opsional yang kosong dibiarkan kosong lalu diisi oleh masing-masing model (median untuk ML, nilai isi untuk DL).`),
+    preprocessing: (c) => [
+      toggle('Isi isian opsional yang kosong dengan nilai tipikal', c.preprocessing.inference.fill_optional, (v) => set((x) => { x.preprocessing.inference.fill_optional = v; }), false,
+        `Bawaan: aktif. Bila dimatikan, ${F.fillable_optional.length} isian opsional yang kosong dibiarkan kosong lalu diisi oleh masing-masing model (median untuk ML, nilai isi untuk DL).`, 'pre-fill'),
     ],
     ml: (c) => [
-      toggle('Pakai ML dalam ensemble', c.ml.enabled, (v) => set((x) => { x.ml.enabled = v; }), !c.dl.enabled,
-        !c.dl.enabled ? 'Tidak bisa dimatikan selama DL mati: minimal satu model harus aktif.' : 'Bila dimatikan, keputusan hanya memakai DL.'),
+      toggle('Pakai ML dalam ensemble', c.ml.inference.enabled, (v) => set((x) => { x.ml.inference.enabled = v; }), !c.dl.inference.enabled,
+        !c.dl.inference.enabled ? 'Tidak bisa dimatikan selama DL mati: minimal satu model harus aktif.' : 'Bila dimatikan, keputusan hanya memakai DL.', 'ml-on'),
     ],
     dl: (c) => [
-      toggle('Pakai DL dalam ensemble', c.dl.enabled, (v) => set((x) => { x.dl.enabled = v; }), !c.ml.enabled,
-        !c.ml.enabled ? 'Tidak bisa dimatikan selama ML mati: minimal satu model harus aktif.' : 'Bila dimatikan, keputusan hanya memakai ML.'),
+      toggle('Pakai DL dalam ensemble', c.dl.inference.enabled, (v) => set((x) => { x.dl.inference.enabled = v; }), !c.ml.inference.enabled,
+        !c.ml.inference.enabled ? 'Tidak bisa dimatikan selama ML mati: minimal satu model harus aktif.' : 'Bila dimatikan, keputusan hanya memakai ML.', 'dl-on'),
     ],
-    ens: (c) => {
-      const both = c.ml.enabled && c.dl.enabled;
+    ensemble: (c) => {
+      const e = c.ensemble.inference, both = c.ml.inference.enabled && c.dl.inference.enabled;
       return [
-        rangeCtl('Bobot ML', c.ens.w_ml, 0, 1, 0.05, (v) => `ML ${f2(v)} · DL ${f2(1 - v)}`, (v) => set((x) => { x.ens.w_ml = Math.round(v * 100) / 100; }), !both,
-          both ? 'Probabilitas gabungan = bobot ML × ML + bobot DL × DL. Bawaan 0,50 · 0,50.' : `Satu model dimatikan, jadi bobotnya ${c.ml.enabled ? 'ML 1' : 'DL 1'}.`),
+        rangeCtl('Bobot ML', e.w_ml, 0, 1, 0.05, (v) => `ML ${f2(v)} · DL ${f2(1 - v)}`, (v) => set((x) => { x.ensemble.inference.w_ml = Math.round(v * 100) / 100; }), !both,
+          both ? 'Probabilitas gabungan = bobot ML × ML + bobot DL × DL. Bawaan 0,50 · 0,50.' : `Satu model dimatikan, jadi bobotnya ${c.ml.inference.enabled ? 'ML 1' : 'DL 1'}.`, 'w-ml'),
         h('div', { class: 'ctl' }, h('span', { class: 'ctl-t' }, h('b', null, 'Keputusan per kelas risiko'), h('small', null, 'Kelas dengan probabilitas gabungan tertinggi dipetakan ke keputusan ini.')),
           h('div', { class: 'decedit' }, ...ens.classes.map((cl) => h('div', { class: 'decrow' },
             h('span', { class: 'cls' }, h('i', { style: `background:${CLASS_COLOR[cl]}` }), CLASS_LABEL[cl]),
-            seg(`Keputusan untuk ${CLASS_LABEL[cl]}`, DEC_OPTS, c.ens.decision_map[cl], (v) => set((x) => { x.ens.decision_map[cl] = v; })))))),
+            seg(`Keputusan untuk ${CLASS_LABEL[cl]}`, DEC_OPTS, e.decision_map[cl], (v) => set((x) => { x.ensemble.inference.decision_map[cl] = v; }), `dec-${cl}`))))),
         h('div', { class: 'ctl' }, h('span', { class: 'ctl-t' }, h('b', null, 'Kelas yang dihitung sebagai skor risiko'), h('small', null, 'Skor risiko = jumlah probabilitas kelas yang dicentang. Minimal satu kelas.')),
           h('div', { class: 'chkrow' }, ...ens.classes.map((cl) => {
-            const on = c.ens.risk_classes.includes(cl);
-            return h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on, disabled: on && c.ens.risk_classes.length === 1,
-              onchange: (e) => set((x) => { x.ens.risk_classes = ens.classes.filter((k) => (k === cl ? e.target.checked : x.ens.risk_classes.includes(k))); }) }), CLASS_LABEL[cl]);
+            const on = e.risk_classes.includes(cl);
+            return h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on, disabled: on && e.risk_classes.length === 1, dataset: { k: `risk-${cl}` },
+              onchange: (ev) => set((x) => { x.ensemble.inference.risk_classes = ens.classes.filter((k) => (k === cl ? ev.target.checked : x.ensemble.inference.risk_classes.includes(k))); }) }), CLASS_LABEL[cl]);
           }))),
-        rangeCtl('Jumlah faktor penentu', c.ens.top_k, 1, 10, 1, (v) => `${v} faktor`, (v) => set((x) => { x.ens.top_k = v; }), false, 'Berapa faktor teratas yang ditampilkan di hasil penilaian.'),
+        rangeCtl('Jumlah faktor penentu', e.top_k, 1, 10, 1, (v) => `${v} faktor`, (v) => set((x) => { x.ensemble.inference.top_k = v; }), false, 'Berapa faktor teratas yang ditampilkan di hasil penilaian.', 'top-k'),
       ];
     },
-    genai: () => [h('p', { class: 'small muted', style: 'margin:0' },
-      'Tidak bisa diubah di situs ini karena GenAI tidak berjalan di browser. Ubah backend/app/genai/config.py lalu jalankan backend lokal dengan LLM.')],
   };
 
-  // ---- parameter tetap (berubah hanya lewat training ulang atau ekspor ulang) ----
+  // ---- informasi model v001 per proses (berubah hanya lewat training ulang lalu ekspor ulang) ----
   const P = {
-    pre: {
+    preprocessing: {
       files: [
         fileCol('Backend', 'backend/app/preprocessing/', 'features.py · validation.py · dataset.py; skema dan split di core/config.py'),
         fileCol('Parameter di web', 'data/model/preprocessing.json', null, 'data/model/preprocessing.json'),
@@ -367,7 +474,7 @@ async function procBox(d) {
         ['Fitur turunan', F.engineered.map((e) => e.name.replaceAll('_', ' ')).join(' · ')],
         ['Indikator kosong', F.nullable_ordinals.map(lab).join(' · ')],
         ['Nilai tipikal', `median (numerik) dan modus (kategori) dari ${fmtNum(eng.pre.p.reference.n_rows)} proyek data latih`],
-        ['Split data', `train ${fmtNum(ens.card_metrics.split_sizes.train)} · validasi ${fmtNum(ens.card_metrics.split_sizes.val)} · uji ${fmtNum(ens.card_metrics.split_sizes.test)}`],
+        ['Split data v001', `train ${fmtNum(ens.card_metrics.split_sizes.train)} · validasi ${fmtNum(ens.card_metrics.split_sizes.val)} · uji ${fmtNum(ens.card_metrics.split_sizes.test)}`],
       ],
     },
     ml: {
@@ -377,10 +484,8 @@ async function procBox(d) {
         fileCol('Modul browser', 'js/model/ml.js', 'kelas MLModel'),
       ],
       rows: [
-        ['Kandidat (config)', Object.keys(mod.cv_scores).map((k) => ML_NAMES[k] || k).join(' · ')],
-        ['Seleksi', mod.cv_metric],
-        ['Terpilih', `${ml.display_name} (${ml.model_version})`],
-        ['Hyperparameter', Object.entries(ml.params || {}).map(([k, v]) => `${k} = ${v}`).join(' · ')],
+        ['Terpilih', `${ml.display_name} (${ml.model_version}), ${mod.cv_metric}`],
+        ['Hyperparameter v001', Object.entries(ml.params || {}).map(([k, v]) => `${k} = ${v}`).join(' · ')],
         ['Pipeline', ml.pipeline.map((s) => PIPE_NAMES[s] || s).join(' → ')],
         ['Bobot', `${ml.coef.length} kelas × ${ml.coef[0].length} fitur + ${ml.intercept.length} intercept, ${ml.precision}`],
         ['ROC AUC uji', f4(tm.ml.roc_auc_ovr)],
@@ -395,21 +500,20 @@ async function procBox(d) {
       rows: [
         ['Algoritma', dl.algorithm],
         ['Layer di browser', dlLayers],
-        ['Konfigurasi latih', `hidden ${mod.dl.hidden_layers.join('-')} · dropout ${n2(mod.dl.dropout)} · lr ${n2(mod.dl.lr)} · weight decay ${n2(mod.dl.weight_decay)} · batch ${mod.dl.batch_size}`],
-        ['Early stopping', `patience ${mod.dl.patience} dari maks ${mod.dl.max_epochs} epoch; bobot terbaik epoch ${mod.dl.best_epoch}`],
+        ['Dilatih dengan (v001)', `hidden ${mod.dl.hidden_layers.join('-')} · dropout ${n2(mod.dl.dropout)} · lr ${n2(mod.dl.lr)} · weight decay ${n2(mod.dl.weight_decay)} · batch ${mod.dl.batch_size}`],
+        ['Early stopping v001', `patience ${mod.dl.patience} dari maks ${mod.dl.max_epochs} epoch; bobot terbaik epoch ${mod.dl.best_epoch}`],
         ['Input', dl.input_prep.replaceAll('->', '→')],
         ['Bobot', `${lin.reduce((a, l) => a + l.W.length * l.W[0].length + l.b.length, 0).toLocaleString('id-ID')} parameter linear, ${dl.precision}`],
         ['ROC AUC uji', f4(tm.dl.roc_auc_ovr)],
       ],
     },
-    ens: {
+    ensemble: {
       files: [
         fileCol('Backend', 'backend/app/ensemble/', 'config.py · combine.py · predictor.py'),
         fileCol('Parameter di web', 'data/model/ensemble.json', null, 'data/model/ensemble.json'),
         fileCol('Modul browser', 'js/model/ensemble.js', 'kelas Ensemble'),
       ],
       rows: [
-        ['Bawaan file', `bobot ML ${n2(ens.weights.ml)} · DL ${n2(ens.weights.dl)}; skor risiko ${ens.risk_classes.map((c) => `P(${c})`).join(' + ')}; ${ens.explain.top_k} faktor penentu`],
         ['Penjelasan', `occlusion pada ${ens.explain.perturbed_features.length} isian: satu isian diganti nilai tipikal, lalu diukur perubahan skor risikonya`],
         ['Metrik uji (bawaan)', `ROC AUC ${f4(tm.ensemble.roc_auc_ovr)} · F1 macro ${f4(tm.ensemble.f1_macro)}`],
       ],
@@ -423,17 +527,26 @@ async function procBox(d) {
       rows: [
         ['Tugas', gen.tasks.join(' · ')],
         ['Retriever', gen.retriever],
-        ['Potongan per memo', `${gen.rag_top_k} untuk faktor risiko utama + ${gen.rag_gate_top_k} untuk kriteria keputusan gate, tanpa duplikat`],
         ['Knowledge base', h('details', { class: 'kb' }, h('summary', null, `${gen.knowledge_base.length} dokumen praktik umum manajemen proyek`),
           h('ul', null, ...gen.knowledge_base.map((k) => h('li', null, k.title))))],
-        ['Kurs ekstraksi', `1 USD = Rp ${fmtNum(gen.usd_idr_rate)}`],
-        ['Batas pemakaian', `${gen.llm_max_calls_per_hour} panggilan LLM per jam, timeout ${gen.llm_timeout_s} detik`],
         ['Rekaman', h('ul', { class: 'rec' }, ...demos.map((r) => h('li', null, `${r.title}: ${r.llm}, ${r.at}, ${fmtNum(r.s)} detik, ${r.n} potongan rujukan`)))],
+      ],
+    },
+    mlops: {
+      files: [
+        fileCol('Backend', 'backend/app/mlops/', 'config.py · pipeline.py · training.py · registry.py · monitoring.py'),
+        fileCol('Parameter di web', 'data/model/mlops.json', null, 'data/model/mlops.json'),
+        fileCol('Di situs ini', 'Tidak berjalan', 'pipeline, registry, dan monitoring ada di backend lokal', null, true),
+      ],
+      rows: [
+        ['Tugas', ops.tasks.join(' · ')],
+        ['Training dengan profil', h('code', null, TRAIN_CMD)],
+        ['Model card', 'config semua proses dan nama profil yang dipakai ikut dicatat'],
       ],
     },
   };
 
-  // ---- pratinjau dampak: 5 proyek contoh, bawaan vs konfigurasi sekarang ----
+  // ---- pratinjau dampak: 5 proyek contoh, bawaan vs profil sekarang ----
   const samples = [
     ...demos.map((r) => ({ name: `${r.title} (dokumen)`, features: r.features, form: false })),
     { name: 'Contoh form: proyek berisiko', features: SAMPLE_RISKY, form: true },
@@ -454,9 +567,9 @@ async function procBox(d) {
     const changed = rows.filter((r) => r.a.decision !== r.b.decision).length;
     clear(preview).append(
       h('div', { class: 'cfg-ph' }, h('b', null, 'Dampak ke proyek contoh'),
-        h('span', { class: 'small muted' }, isDefault() ? 'Konfigurasi bawaan: kolom kanan sama dengan kiri.' : `${changed} dari ${rows.length} keputusan berubah.`)),
+        h('span', { class: 'small muted' }, inferenceIsDefault() ? 'Bagian inferensi sama dengan bawaan: kolom kanan sama dengan kiri.' : `${changed} dari ${rows.length} keputusan berubah.`)),
       h('table', { class: 'cfg-tbl' },
-        h('thead', null, h('tr', null, h('th', null, 'Proyek'), h('th', null, 'Bawaan v001'), h('th', null, 'Konfigurasi ini'))),
+        h('thead', null, h('tr', null, h('th', null, 'Proyek'), h('th', null, 'Bawaan v001'), h('th', null, 'Profil ini'))),
         h('tbody', null, ...rows.map(({ s, a, b }) => {
           const dv = b.risk - a.risk;
           return h('tr', { class: a.decision !== b.decision ? 'diff' : '' },
@@ -467,36 +580,186 @@ async function procBox(d) {
         }))));
   }
 
-  // ---- susunan panel ----
-  const status = h('div', { class: 'cfg-status' });
+  // ---- profil: pilih, buat, simpan, ganti nama, hapus, ekspor, impor ----
+  const profBox = h('section', { class: 'prof', 'aria-label': 'Profil konfigurasi' });
+  let mode = null;   // null | { kind: 'new' | 'rename' | 'delete' | 'switch', target }
+  let note = null;   // { ok: bool, text, list }
+  const say = (r, okText) => { note = r.error ? { ok: false, text: r.error, list: r.errors } : { ok: true, text: okText }; };
+  function requestSwitch(id) {
+    note = null;
+    if (isDirty()) { mode = { kind: 'switch', target: id }; drawProfile(); } else { mode = null; useProfile(id); }
+  }
+  function doExport() {
+    const doc = exportDoc();
+    const file = `gatekeeper-config-${slug(doc.name)}.json`;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2) + '\n'], { type: 'application/json' }));
+    const a = h('a', { href: url, download: file });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    mode = null;
+    note = { ok: true, text: `${file} diunduh${isDirty() ? ', termasuk perubahan yang belum disimpan' : ''}. Untuk training ulang di backend lokal: ${TRAIN_CMD.replace('<file>.json', file)}` };
+    drawProfile();
+  }
+  const fileIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    mode = null;
+    if (f.size > 200000) note = { ok: false, text: 'File terlalu besar untuk profil konfigurasi (maksimal 200 KB).' };
+    else { const r = importText(await f.text()); say(r, `Profil "${r.name}" diimpor dan sekarang dipakai.`); }
+    drawProfile();
+  } });
+  function nameForm(title, initial, okLabel, submit) {
+    const inp = h('input', { type: 'text', id: 'prof-name', maxlength: 40, value: initial, autocomplete: 'off', dataset: { k: 'prof-name' }, 'aria-describedby': 'prof-name-e' });
+    const err = h('p', { class: 'pfield-err', id: 'prof-name-e', role: 'alert' });
+    const cancel = () => { mode = null; drawProfile(); profBox.querySelector('[data-k="prof-sel"]')?.focus(); };
+    const go = () => {
+      const prev = mode;
+      mode = null;   // berhasil: profil berubah dan panel digambar ulang tanpa form ini
+      const r = submit(inp.value);
+      if (r.error) { mode = prev; err.textContent = r.error; inp.setAttribute('aria-invalid', 'true'); inp.focus(); return; }
+      drawProfile();
+    };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } else if (e.key === 'Escape') cancel(); });
+    requestAnimationFrame(() => { inp.focus(); inp.select(); });
+    return h('div', { class: 'prof-inline' }, h('label', { for: 'prof-name' }, title),
+      h('div', { class: 'prof-name-row' }, inp, btn(okLabel, 'name-ok', go, 'primary'), btn('Batal', 'name-cancel', cancel)), err);
+  }
+  function confirmBox(text, okLabel, ok, danger) {
+    const cancel = () => { mode = null; drawProfile(); };
+    requestAnimationFrame(() => profBox.querySelector('[data-k="confirm-cancel"]')?.focus());
+    return h('div', { class: 'prof-inline confirm', role: 'alertdialog', 'aria-label': text },
+      h('p', null, text), h('div', { class: 'prof-name-row' }, btn(okLabel, 'confirm-ok', ok, danger ? 'danger' : 'primary'), btn('Batal', 'confirm-cancel', cancel)));
+  }
+  function drawProfile() {
+    keepFocus(profBox, () => {
+      const act = activeProfile(), dirty = isDirty(), custom = !act.builtin;
+      const sel = h('select', { id: 'prof-sel', dataset: { k: 'prof-sel' }, onchange: (e) => { const id = e.target.value; e.target.value = act.id; requestSwitch(id); } },
+        ...profileList().map((p) => h('option', { value: p.id, selected: p.id === act.id }, p.name)));
+      let inline = null;
+      if (mode?.kind === 'new') inline = nameForm('Nama profil baru', custom ? `${act.name} (salinan)`.slice(0, 40) : '', 'Simpan profil', (v) => { const r = createProfile(v); if (!r.error) note = { ok: true, text: `Profil "${v.trim()}" dibuat dan sekarang dipakai.` }; return r; });
+      else if (mode?.kind === 'rename') inline = nameForm('Nama baru', act.name, 'Ganti nama', (v) => { const r = renameProfile(act.id, v); if (!r.error) note = { ok: true, text: 'Nama profil diganti.' }; return r; });
+      else if (mode?.kind === 'delete') inline = confirmBox(`Hapus profil "${act.name}"? Ini tidak bisa dibatalkan. Ekspor dulu bila masih perlu.`, 'Hapus profil', () => { mode = null; const r = deleteProfile(act.id); say(r, `Profil "${act.name}" dihapus. Sekarang memakai ${DEFAULT_NAME}.`); drawProfile(); }, true);
+      else if (mode?.kind === 'switch') {
+        const to = profileList().find((p) => p.id === mode.target);
+        inline = confirmBox(`Perubahan di "${act.name}" belum disimpan dan akan dibuang. Pindah ke "${to.name}"?`, 'Buang dan pindah', () => { mode = null; useProfile(to.id); }, true);
+      } else if (mode?.kind === 'import') {
+        inline = confirmBox(`Perubahan di "${act.name}" belum disimpan dan akan dibuang saat profil impor dipakai. Lanjutkan?`, 'Buang dan pilih file', () => { mode = null; drawProfile(); fileIn.click(); }, true);
+      } else if (note) {
+        inline = note.ok ? h('p', { class: 'alert ok small', role: 'status' }, icon('check'), h('span', null, note.text)) : errList(note.text, note.list);
+      }
+      const state = dirty ? 'Ada perubahan yang belum disimpan.'
+        : act.builtin ? 'Bawaan hanya bisa dibaca. Ubah nilainya, lalu simpan sebagai profil baru.' : `Tersimpan di browser ini, ${fmtTime(act.updated_at)}.`;
+      clear(profBox).append(...[
+        h('div', { class: 'prof-row' },
+          h('label', { class: 'prof-l', for: 'prof-sel' }, 'Profil'), sel,
+          custom ? btn('Ganti nama', 'rename', () => { mode = { kind: 'rename' }; note = null; drawProfile(); }) : null,
+          custom ? btn('Hapus', 'delete', () => { mode = { kind: 'delete' }; note = null; drawProfile(); }, 'danger') : null,
+          h('span', { class: 'prof-io' },
+            btn('Ekspor JSON', 'export', doExport),
+            btn('Impor JSON', 'import', () => { note = null; if (isDirty()) { mode = { kind: 'import' }; drawProfile(); } else fileIn.click(); }), fileIn)),
+        h('div', { class: 'prof-row prof-state' },
+          h('span', { class: 'prof-s' + (dirty ? ' dirty' : '') }, state),
+          dirty && custom ? btn('Simpan', 'save', () => { const r = saveProfile(); say(r, 'Perubahan disimpan ke profil ini.'); drawProfile(); }, 'primary') : null,
+          btn('Simpan sebagai profil baru', 'save-as', () => { mode = { kind: 'new' }; note = null; drawProfile(); }, dirty && !custom ? 'primary' : ''),
+          dirty ? btn('Batalkan perubahan', 'discard', () => { note = null; discardChanges(); }) : null),
+        inline].filter(Boolean));
+    }, 'prof-sel');
+  }
+
+  // ---- proses: tab, tampilan formulir / JSON ----
+  const status = h('div', { class: 'cfg-status', 'aria-live': 'polite' });
   function drawStatus() {
-    const dflt = isDefault();
-    clear(status).append(...[
-      h('span', { class: 'cfg-v' + (dflt ? '' : ' changed') }, dflt ? 'Konfigurasi bawaan v001, sama dengan file config backend.'
-        : 'Diubah: ' + describeChanges(undefined, { ...CLASS_LABEL, ...dec }).join('; ') + '.'),
-      dflt ? null : h('button', { class: 'btn sm', onclick: () => resetConfig() }, 'Kembali ke bawaan')].filter(Boolean));
+    const inf = describeChanges(undefined, { ...CLASS_LABEL, ...dec }), off = offlineChanges();
+    clear(status);
+    if (!inf.length && !off.length) { status.append(h('span', { class: 'cfg-v' }, 'Sama dengan bawaan v001, yaitu nilai config.py backend.')); return; }
+    if (inf.length) status.append(h('span', { class: 'cfg-v changed' }, `Inferensi: ${inf.join('; ')}.`));
+    if (off.length) {
+      const short = off.slice(0, 3).map((p) => p.replace(/\.(training|backend)\./, ' ')).join(', ');
+      status.append(h('span', { class: 'cfg-v changed' }, `Training/backend: ${off.length} parameter diubah (${short}${off.length > 3 ? ', ...' : ''}), berlaku setelah training ulang di backend lokal.`));
+    }
   }
+  let tab = 'ensemble', view = 'form';
+  const jsonDraft = {};
+  let jsonMsg = null;   // { proc, ok, text, list }
   const body = h('div', { class: 'proc' });
-  let tab = 'ens';
-  const TAB_CFG = { pre: 'pre', ml: 'ml', dl: 'dl', ens: 'ens' };
-  const tabs = seg('Proses', [['pre', 'Preprocessing'], ['ml', 'ML'], ['dl', 'DL'], ['ens', 'Ensemble'], ['genai', 'GenAI']], tab, (k) => { tab = k; draw(); });
-  function draw() {
-    const p = P[tab], c = getConfig();
-    clear(body).append(
-      h('div', { class: 'proc-files' }, ...p.files),
-      h('section', { class: 'proc-edit' }, h('h3', null, 'Bisa diubah sekarang', h('span', null, 'berlaku langsung di browser, tanpa training ulang')), ...EDIT[tab](c)),
-      h('section', { class: 'proc-fixed' }, h('h3', null, 'Tetap', h('span', null, tab === 'genai' ? 'dibaca dari genai.json' : 'berubah hanya lewat training ulang atau ekspor ulang')), kv(p.rows)));
-    tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('changed', !!TAB_CFG[b.dataset.v] && !isDefault(TAB_CFG[b.dataset.v])));
+  const tabs = seg('Proses', PROC_TABS, tab, (k) => { tab = k; jsonMsg = null; drawBody(); });
+  const views = seg('Tampilan', [['form', 'Formulir'], ['json', 'JSON']], view, (v) => { view = v; jsonMsg = null; drawBody(); });
+  let quiet = false;   // isian formulir memperbarui dirinya sendiri, jadi body tidak digambar ulang
+  const commitParam = (path, v) => { quiet = true; const errs = updateConfig((x) => setPath(x, path, v)); quiet = false; return errs; };
+
+  function section(sec, kids) {
+    return h('section', { class: `proc-edit sec-${sec}` }, h('h3', null, SEC_INFO[sec][0], h('span', null, SEC_INFO[sec][1])), ...kids);
   }
-  const refresh = () => { draw(); drawStatus(); drawPreview(); };
+  function paramGrid(proc, sec, c, dflt, sp) {
+    return h('div', { class: 'pgrid' }, ...Object.entries(sp[proc][sec]).map(([k, s]) => {
+      const path = `${proc}.${sec}.${k}`;
+      if (s.type !== 'candidates') return paramField(path, s, getPath(c, path), getPath(dflt, path), (v) => commitParam(path, v));
+      return h('div', { class: 'pfield wide' },
+        h('span', { class: 'pfield-l' }, PARAM[path][0]),
+        h('div', { class: 'cand-grid' }, ...Object.entries(getPath(c, path)).map(([name, params]) => h('fieldset', { class: 'cand' },
+          h('legend', null, ML_NAMES[name] || name, name === ml.algorithm ? h('span', { class: 'badge neutral' }, 'dipakai v001') : null),
+          ...Object.entries(params).map(([pk, pv]) => {
+            const pp = `${path}.${name}.${pk}`;
+            const ps = typeof pv === 'boolean' ? { type: 'bool' } : typeof pv === 'number' ? { type: 'free' } : { type: 'text' };
+            return paramField(pp, ps, pv, getPath(dflt, pp), (v) => commitParam(pp, v), pk);
+          })))),
+        h('small', null, PARAM[path][1]));
+    }));
+  }
+  function jsonEditor(proc, c) {
+    const text = JSON.stringify(c[proc], null, 2);
+    const ta = h('textarea', { class: 'json-ed', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', wrap: 'off',
+      rows: Math.min(26, text.split('\n').length + 1), 'aria-label': `JSON konfigurasi ${proc}`, dataset: { k: 'json' } });
+    ta.value = jsonDraft[proc] ?? text;
+    ta.addEventListener('input', () => { jsonDraft[proc] = ta.value; });
+    const apply = () => {
+      let v;
+      try { v = JSON.parse(ta.value); } catch (e) { jsonMsg = { proc, ok: false, text: `Bukan JSON yang valid: ${e.message}` }; drawBody(); return; }
+      const errs = setProcess(proc, v);
+      if (errs.length) { jsonMsg = { proc, ok: false, text: 'Belum diterapkan. Perbaiki dulu:', list: errs }; drawBody(); return; }
+      delete jsonDraft[proc];
+      jsonMsg = { proc, ok: true, text: sameV(v, c[proc]) ? 'Tidak ada perubahan.' : 'Diterapkan. Simpan ke profil dengan tombol di atas.' };
+      drawBody();
+    };
+    const msg = jsonMsg?.proc === proc ? (jsonMsg.ok ? h('p', { class: 'alert ok small', role: 'status' }, icon('check'), h('span', null, jsonMsg.text)) : errList(jsonMsg.text, jsonMsg.list)) : null;
+    return h('div', { class: 'json-wrap' },
+      h('div', { class: 'json-head' }, h('code', null, `config.${proc}`),
+        h('span', null, Object.keys(c[proc]).map((s) => `${s}: ${SEC_INFO[s][1].split(';')[0]}`).join(' · '))),
+      ta,
+      h('div', { class: 'json-actions' },
+        btn('Terapkan', 'json-apply', apply, 'primary'),
+        btn('Kembalikan isi', 'json-reset', () => { delete jsonDraft[proc]; jsonMsg = null; drawBody(); }),
+        h('span', { class: 'small muted' }, 'Kunci dan tipe diperiksa dengan aturan yang sama dengan backend.')),
+      msg);
+  }
+  function drawBody() {
+    keepFocus(body, () => {
+      const p = P[tab], c = getConfig(), dflt = defaultConfig(), sp = getSpec();
+      clear(body).append(h('div', { class: 'proc-files' }, ...p.files));
+      if (view === 'json') body.append(jsonEditor(tab, c));
+      else {
+        if (EDIT[tab]) body.append(section('inference', EDIT[tab](c)));
+        for (const sec of Object.keys(sp[tab])) if (sec !== 'inference') body.append(section(sec, [paramGrid(tab, sec, c, dflt, sp)]));
+      }
+      body.append(h('section', { class: 'proc-fixed' }, h('h3', null, tab === 'genai' || tab === 'mlops' ? 'Keterangan' : 'Model v001',
+        h('span', null, tab === 'genai' ? 'dibaca dari genai.json' : tab === 'mlops' ? 'dibaca dari mlops.json' : 'hasil training; berubah hanya lewat training ulang lalu ekspor ulang')), kv(p.rows)));
+    });
+    markTabs();
+  }
+  const markTabs = () => tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('changed', !isDefault(b.dataset.v)));
+  const refresh = () => {
+    drawProfile(); drawStatus(); drawPreview();
+    if (quiet) markTabs(); else { for (const k of Object.keys(jsonDraft)) delete jsonDraft[k]; drawBody(); }
+  };
   onConfig(refresh);
-  refresh();
+  drawProfile(); drawStatus(); drawPreview(); drawBody();
   return h('div', { class: 'stack' },
-    tabs, status, body, preview,
+    profBox, h('div', { class: 'proc-bar' }, tabs, views), status, body, preview,
     h('p', { class: 'small proc-link' }, h('b', null, 'Catatan: '),
-      'perubahan hanya berlaku di browser untuk sesi ini dan juga dipakai halaman Penilaian proyek. Halaman publik selalu memakai bawaan. Untuk mengubah permanen, ubah ',
-      h('code', null, 'config.py'), ' proses terkait lalu jalankan ', h('code', null, 'scripts/export_web_model.py'),
-      '. Dengan konfigurasi bawaan, hasil browser sama dengan Python pada 320 proyek, selisih 0.'));
+      'profil disimpan di browser ini, bukan di server. Profil yang dipakai juga berlaku di halaman Penilaian proyek; halaman publik selalu memakai bawaan. ',
+      'Untuk training ulang dengan profil, ekspor JSON lalu jalankan ', h('code', null, TRAIN_CMD), ' di backend lokal. ',
+      'Dengan bawaan, hasil browser sama dengan Python pada 320 proyek, selisih 0.'));
 }
 
 function pageMod(d) {
@@ -511,7 +774,7 @@ function pageMod(d) {
   return [
     pageHead('ML dan DL dilatih terpisah, lalu digabung',
       'Dua model belajar dari 61 fitur yang sama. Ensemble merata-ratakan probabilitas keduanya, lalu kelas tertinggi dipetakan ke keputusan gate.'),
-    card('Konfigurasi per proses', 'ubah nilainya, hasilnya langsung berubah', procHolder),
+    card('Konfigurasi per proses', 'profil bisa dibuat, diubah, dihapus, diekspor, dan diimpor', procHolder),
     h('div', { class: 'grid2' },
       card('ML: pemilihan algoritma', '5-fold CV',
         h('p', { class: 'small muted' }, mod.cv_metric + '.'),
