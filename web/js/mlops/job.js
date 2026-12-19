@@ -31,7 +31,7 @@ export function runTraining(input, emit = () => {}) {
 
   // ---- split + fitur (kontrak fitur sama dengan v001) ----
   const sp = splitRows(records, c, T);
-  log(`Split: latih=${sp.train.length}, validasi=${sp.val.length}, uji=${sp.test.length} (uji: md5(Project_ID) mod ${T.holdout_modulo} = 0)`);
+  log(`Split: latih=${sp.train.length}, validasi=${sp.val.length}, uji=${sp.test.length} (uji: md5(Project_ID) % ${T.holdout_modulo} == 0)`);
   const pre = new Preprocessor(template.preprocessing);
   const names = pre.f.column_order, d = names.length;
   const mat = (idx) => { const X = new Float64Array(idx.length * d); idx.forEach((i, r) => X.set(pre.buildFeatures(records[i]), r * d)); return X; };

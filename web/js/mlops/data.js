@@ -108,7 +108,7 @@ export async function dataFingerprint(baseHash, batches, c) {
 }
 
 /**
- * Pembagian data: baris uji = md5(Project_ID) mod n == 0 (identik dengan Python, stabil antarversi);
+ * Pembagian data: baris uji = md5(Project_ID) % n == 0 (identik dengan Python, stabil antarversi);
  * sisanya validasi bila hash(seed:Project_ID) < val_size, lainnya latih.
  */
 export function splitRows(records, c, { holdout_modulo: mod, val_size: vs, random_seed: seed }) {

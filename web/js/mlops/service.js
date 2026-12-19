@@ -314,7 +314,7 @@ export async function runPipeline({ trigger = 'manual', force = true } = {}) {
       classes: c.classes, decision_map: cfg.ensemble.inference.decision_map, test_metrics: res.test_metrics,
       feature_names: res.feature_names, gate, seed: cfg.preprocessing.training.random_seed, config: cfg,
       config_profile: state.profile, origin: 'browser', version, created_at: created,
-      notes: 'Dilatih di browser (Web Worker). Kandidat ML di browser: Logistic Regression saja; data uji = md5(Project_ID) mod n, sama dengan pipeline Python.',
+      notes: 'Dilatih di browser (Web Worker). Kandidat ML di browser: Logistic Regression saja; data uji = md5(Project_ID) % n == 0, sama dengan pipeline Python.',
     };
     await idb.put('versions', { version, parts: res.parts, reference: res.reference, card });
     await idb.put('kv', Number(version.slice(1)) + 1, 'next_version');

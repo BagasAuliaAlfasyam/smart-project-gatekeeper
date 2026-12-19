@@ -199,7 +199,7 @@ function pagePre(d) {
   const tot = pre.split_sizes.train + pre.split_sizes.val + pre.split_sizes.test;
   const tryHolder = h('div', { class: 'small muted' }, 'Memuat model...');
   tryBox().then((n) => tryHolder.replaceWith(n)).catch(() => { tryHolder.textContent = 'Contoh transformasi gagal dimuat. Muat ulang halaman.'; });
-  const SPLIT = [['train', 'Train', '#3a3633'], ['val', 'Validasi (early stopping DL)', '#8a8178'], ['test', 'Uji (holdout)', 'var(--brand)']];
+  const SPLIT = [['train', 'Latih', '#3a3633'], ['val', 'Validasi (early stopping DL)', '#8a8178'], ['test', 'Uji (holdout)', 'var(--brand)']];
   return [
     pageHead(`${pre.n_raw} atribut menjadi ${pre.n_features} fitur`,
       'Fungsi transformasi yang sama dipakai saat training, saat inferensi di server, dan di browser ini, supaya tidak ada perbedaan antara training dan serving.'),
@@ -297,7 +297,7 @@ const secInfo = (proc, sec) => (proc === 'mlops' && sec === 'backend'
 // label dan keterangan tiap parameter training/backend
 const PARAM = {
   'preprocessing.training.random_seed': ['Random seed', 'Dipakai split data, ML, dan DL.'],
-  'preprocessing.training.holdout_modulo': ['Pembagi data uji', 'Baris uji: hash(Project_ID) mod n = 0. Nilai 5 berarti sekitar 20%.'],
+  'preprocessing.training.holdout_modulo': ['Pembagi data uji', 'Baris uji: hash(Project_ID) % n == 0. Nilai 5 berarti sekitar 20%.'],
   'preprocessing.training.val_size': ['Porsi validasi', 'Dari data di luar data uji, untuk early stopping DL.'],
   'preprocessing.training.balancing': ['Penyeimbangan kelas', 'Hanya data latih; data validasi dan uji tidak diubah. class_weight (bawaan): tanpa tambah data, kelas kecil diberi bobot. none: tanpa penyeimbangan. random_oversample: gandakan baris kelas kecil. smote: baris sintetis di antara tetangga sekelas. augment_noise: salinan baris kelas kecil + derau kecil.'],
   'preprocessing.training.balancing_ratio': ['Target penyeimbangan', 'Untuk random_oversample, smote, augment_noise: tiap kelas ditambah sampai rasio ini × kelas terbesar. 1 = seimbang penuh.'],
