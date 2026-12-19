@@ -189,6 +189,13 @@ assert set(OPTIONAL_FEATURES) <= set(RAW_FEATURES) and len(REQUIRED_FEATURES) ==
 HOLDOUT_MODULO = 5       # baris uji = hash(Project_ID) % 5 == 0 (~20%), deterministik antar-run
 VAL_SIZE = 0.20          # porsi dari sisa data (di luar holdout), untuk early stopping DL
 
+# Penyeimbangan kelas, hanya pada data latih (app/preprocessing/balancing.py). Bawaan class_weight:
+# data tidak ditambah, ketimpangan kelas ditangani bobot kelas (model v001 dilatih dengan ini).
+BALANCING = "class_weight"   # class_weight | none | random_oversample | smote | augment_noise
+BALANCING_RATIO = 1.0        # target tiap kelas = ceil(rasio x jumlah kelas terbesar); 1 = seimbang penuh
+SMOTE_K = 5                  # jumlah tetangga sekelas untuk SMOTE
+NOISE_SCALE = 0.05           # simpangan baku derau augment_noise = nilai ini x simpangan baku kolom
+
 # ---------------------------------------------------------------------------
 # Aplikasi
 # ---------------------------------------------------------------------------

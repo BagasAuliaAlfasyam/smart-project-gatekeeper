@@ -169,6 +169,7 @@ def _model_card(run_id, trigger, data_hash, sources, df, result, gate) -> dict:
         "data_sources": sources,
         "n_rows": len(df),
         "split_sizes": result["split_sizes"],
+        "balancing": result["balancing"],
         "ml_algorithm": result["ml_name"],
         "ml_cv_scores": result["cv_scores"],
         "dl_architecture": {"type": dl_config.ALGORITHM, **dl_config.PARAMS, "best_epoch": result["dl_model"].best_epoch},

@@ -84,6 +84,20 @@ Nilai `config.py` semua proses juga bisa ditimpa dengan satu **profil konfiguras
 CONFIG_PROFILE=gatekeeper-config-nama-profil.json .venv/bin/python backend/scripts/run_pipeline.py --force
 ```
 
+### Penyeimbangan kelas
+
+Pilihan `preprocessing.training.balancing` menentukan cara menangani kelas yang jumlahnya timpang (`preprocessing/balancing.py`, setara `web/js/mlops/balancing.js` untuk retraining di browser):
+
+| Metode | Yang dilakukan |
+|---|---|
+| `class_weight` (bawaan) | Data tidak ditambah; kelas kecil diberi bobot lebih besar (`class_weight="balanced"` di ML, loss berbobot di DL). Model v001 dilatih dengan ini. |
+| `none` | Tanpa penyeimbangan sama sekali. |
+| `random_oversample` | Baris kelas kecil digandakan secara acak. |
+| `smote` | Baris sintetis di antara satu baris kelas kecil dan salah satu dari `smote_k` tetangga sekelasnya; kolom one-hot tetap 0/1, kolom ordinal dibulatkan. |
+| `augment_noise` | Salinan baris kelas kecil ditambah derau Gaussian kecil (`noise_scale` × simpangan baku kolom) pada kolom kontinu. |
+
+Tiga metode terakhir menambah baris tiap kelas sampai `balancing_ratio` × jumlah kelas terbesar, lalu mematikan bobot kelas. Penambahan hanya terjadi pada data latih: data validasi dan holdout uji tidak pernah disentuh, dan pada cross-validation ML penambahan dilakukan di dalam tiap fold. Metode dan jumlah baris sebelum/sesudah dicatat di model card (`balancing`). Pada data ini ketimpangannya kecil (kelas terkecil 490, terbesar 879 baris latih), dan SMOTE atau oversampling tidak menaikkan AUC Logistic Regression di cross-validation (0,870 vs 0,871 dengan bobot kelas), jadi bawaan tetap `class_weight`.
+
 Referensi API lengkap: [docs/api.md](docs/api.md). Konteks produk: [PRODUCT.md](PRODUCT.md).
 
 ## Menjalankan lokal

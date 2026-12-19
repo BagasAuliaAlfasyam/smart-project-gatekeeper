@@ -89,7 +89,7 @@ export function validate(cfg, rules = spec) {
       if (!isObj(body)) { errs.push(`${proc}.${sec}: bagian ini tidak ada`); continue; }
       errs.push(...Object.keys(body).filter((k) => !(k in keys)).map((k) => `${proc}.${sec}.${k}: kunci tidak dikenal`));
       for (const [k, s] of Object.entries(keys)) {
-        if (!(k in body)) errs.push(`${proc}.${sec}.${k}: kunci wajib tidak ada`);
+        if (!(k in body)) { if (!s.optional) errs.push(`${proc}.${sec}.${k}: kunci wajib tidak ada`); }
         else errs.push(...check(`${proc}.${sec}.${k}`, body[k], s));
       }
     }
@@ -102,6 +102,20 @@ export function validate(cfg, rules = spec) {
   if (ops.psi_alert <= ops.psi_warn) errs.push('mlops.backend.psi_alert harus lebih besar dari psi_warn');
   if (ops.drift_window < ops.drift_min_samples) errs.push('mlops.backend.drift_window tidak boleh lebih kecil dari drift_min_samples');
   return errs;
+}
+
+/** Lengkapi kunci opsional yang tidak ada (profil yang dibuat sebelum kunci itu ditambahkan) dengan nilai bawaan. */
+function withDefaults(cfg) {
+  if (!isObj(cfg) || !base || !spec) return cfg;
+  const out = clone(cfg);
+  for (const [proc, sections] of Object.entries(spec)) {
+    for (const [sec, keys] of Object.entries(sections)) {
+      const body = out[proc]?.[sec];
+      if (!isObj(body)) continue;
+      for (const [k, s] of Object.entries(keys)) if (s.optional && !(k in body)) body[k] = clone(base[proc][sec][k]);
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -132,11 +146,12 @@ export function initConfig(eng, dir = 'data/model') {
     spec = { ...clone(eng.spec), genai: g.config_spec, mlops: m.config_spec };
     const saved = readJson('local', K_PROFILES);
     profiles = (saved?.schema === SCHEMA_ID && Array.isArray(saved.items) ? saved.items : [])
-      .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && !validate(p.config).length);
+      .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && !validate(p.config).length)
+      .map((p) => ({ ...p, config: withDefaults(p.config) }));
     const sid = readJson('session', K_ACTIVE);
     activeId = profiles.some((p) => p.id === sid) ? sid : DEFAULT_ID;
     const draft = readJson('session', K_DRAFT);
-    cur = draft && !validate(draft).length ? draft : clone(activeProfile().config);
+    cur = draft && !validate(draft).length ? withDefaults(draft) : clone(activeProfile().config);
   })();
   return initP;
 }
@@ -290,7 +305,7 @@ export function importText(text) {
   try { doc = JSON.parse(text); } catch (e) { return { error: `Bukan JSON yang valid: ${e.message}` }; }
   const wrapped = isObj(doc) && 'config' in doc && 'schema' in doc;
   if (wrapped && doc.schema !== SCHEMA_ID) return { error: `Format "${doc.schema}" tidak didukung. Harus "${SCHEMA_ID}".` };
-  const cfg = wrapped ? doc.config : doc;
+  const cfg = withDefaults(wrapped ? doc.config : doc);
   const errs = validate(cfg);
   if (errs.length) return { error: 'Isi profil tidak valid.', errors: errs };
   const name = uniqueName(wrapped ? doc.name : null);

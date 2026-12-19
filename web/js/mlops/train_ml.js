@@ -136,8 +136,11 @@ export function predictLR(p, X, n, d) {
   return out;
 }
 
-/** Cross-validation bertingkat (stratified) k-fold dengan seed; mengembalikan { mean, std } seperti backend. */
-export function crossValidate(X, y, n, d, K, params, folds, scoring, seed) {
+/**
+ * Cross-validation bertingkat (stratified) k-fold dengan seed; mengembalikan { mean, std } seperti backend.
+ * resampleFold(X, y, n) opsional: menyeimbangkan bagian latih tiap fold (bagian penilaian tetap baris asli).
+ */
+export function crossValidate(X, y, n, d, K, params, folds, scoring, seed, resampleFold = null) {
   const r = rng(seed);
   const fold = new Int32Array(n);
   for (let k = 0; k < K; k++) {
@@ -149,7 +152,9 @@ export function crossValidate(X, y, n, d, K, params, folds, scoring, seed) {
     const tr = [], te = [];
     for (let i = 0; i < n; i++) (fold[i] === f ? te : tr).push(i);
     const pick = (rows) => { const A = new Float64Array(rows.length * d); rows.forEach((i, r2) => A.set(X.subarray(i * d, (i + 1) * d), r2 * d)); return A; };
-    const m = fitLR(pick(tr), Int32Array.from(tr.map((i) => y[i])), tr.length, d, K, params);
+    let fit = { X: pick(tr), y: Int32Array.from(tr.map((i) => y[i])), n: tr.length };
+    if (resampleFold) fit = resampleFold(fit.X, fit.y, fit.n);
+    const m = fitLR(fit.X, fit.y, fit.n, d, K, params);
     const P = predictLR(m, pick(te), te.length, d);
     scores.push(scoreBy(scoring, te.map((i) => y[i]), P, K));
   }

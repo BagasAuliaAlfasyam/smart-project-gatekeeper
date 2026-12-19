@@ -33,10 +33,11 @@ class MLP(nn.Module):
 class DLClassifier:
     """Pembungkus MLP dengan antarmuka mirip scikit-learn (fit / predict_proba)."""
 
-    def __init__(self, params: dict, classes: list[str], seed: int = 42):
+    def __init__(self, params: dict, classes: list[str], seed: int = 42, class_weight: bool = True):
         self.params = params
         self.classes = list(classes)
         self.seed = seed
+        self.class_weight = class_weight   # loss berbobot kelas (mode penyeimbangan class_weight)
         self.model: MLP | None = None
         self.mean_: np.ndarray | None = None
         self.std_: np.ndarray | None = None
@@ -61,7 +62,7 @@ class DLClassifier:
         xv = self._prep(X_val)
         self.model = MLP(xt.shape[1], p["hidden_layers"], p["dropout"], k)
         counts = np.bincount(y_tr, minlength=k).clip(min=1)
-        class_weights = torch.tensor(len(y_tr) / (k * counts), dtype=torch.float32)
+        class_weights = torch.tensor(len(y_tr) / (k * counts), dtype=torch.float32) if self.class_weight else None
         loss_fn = nn.CrossEntropyLoss(weight=class_weights)
         opt = torch.optim.AdamW(self.model.parameters(), lr=p["lr"], weight_decay=p["weight_decay"])
 

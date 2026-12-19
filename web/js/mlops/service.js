@@ -309,7 +309,7 @@ export async function runPipeline({ trigger = 'manual', force = true } = {}) {
     const created = now();
     const card = {
       run_id: run.id, trigger, data_hash: hash, web_data_hash: hash, data_sources: sources, n_rows: records.length,
-      split_sizes: res.split_sizes, ml_algorithm: 'logistic_regression', ml_cv_scores: res.cv_scores, cv_folds: res.cv_folds,
+      split_sizes: res.split_sizes, balancing: res.balancing, ml_algorithm: 'logistic_regression', ml_cv_scores: res.cv_scores, cv_folds: res.cv_folds,
       dl_architecture: { type: 'MLP (browser)', ...cfg.dl.training, best_epoch: res.best_epoch }, dl_history: res.dl_history,
       classes: c.classes, decision_map: cfg.ensemble.inference.decision_map, test_metrics: res.test_metrics,
       feature_names: res.feature_names, gate, seed: cfg.preprocessing.training.random_seed, config: cfg,

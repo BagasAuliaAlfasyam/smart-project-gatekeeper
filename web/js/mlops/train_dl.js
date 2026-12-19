@@ -146,13 +146,13 @@ class Net {
  * p: { hidden_layers, dropout, lr, weight_decay, batch_size, max_epochs, patience } (dl.training pada profil).
  * onEpoch({ epoch, train_loss, val_auc, best }) dipanggil tiap epoch.
  */
-export function fitMLP(Xtr, ytr, ntr, Xval, yval, nval, d, K, p, seed, onEpoch = () => {}) {
+export function fitMLP(Xtr, ytr, ntr, Xval, yval, nval, d, K, p, seed, onEpoch = () => {}, classWeight = true) {
   const r = rng(seed);
   const S = standardizer(Xtr, ntr, d);
   const Xt = S.apply(Xtr, ntr), Xv = S.apply(Xval, nval);
   const net = new Net(d, p.hidden_layers, K, p.dropout, r);
   const counts = new Array(K).fill(0); for (let i = 0; i < ntr; i++) counts[ytr[i]]++;
-  const cw = counts.map((c) => ntr / (K * Math.max(c, 1)));
+  const cw = classWeight ? counts.map((c) => ntr / (K * Math.max(c, 1))) : new Array(K).fill(1);   // loss berbobot hanya mode class_weight
   const params = net.params(), m1 = params.map((q) => new Float64Array(q.length)), m2 = params.map((q) => new Float64Array(q.length));
   const yv = Array.from(yval);
   const history = [];

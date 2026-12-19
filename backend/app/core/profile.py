@@ -28,6 +28,7 @@ from app.ensemble import config as ens_config
 from app.genai import config as genai_config
 from app.ml import config as ml_config
 from app.mlops import config as mlops_config
+from app.preprocessing import balancing
 
 SCHEMA_ID = "smart-project-gatekeeper/config@1"
 PROCESSES = ["preprocessing", "ml", "dl", "ensemble", "genai", "mlops"]
@@ -46,6 +47,13 @@ def _num(lo: float, hi: float) -> dict:
 
 _BOOL = {"type": "bool"}
 
+
+def _optional(spec: dict) -> dict:
+    """Kunci yang boleh tidak ada di profil (ditambahkan setelah profil lama dibuat); bila tidak ada,
+    nilai bawaan config.py yang dipakai."""
+    return {**spec, "optional": True}
+
+
 SPEC: dict[str, dict[str, dict[str, dict]]] = {
     "preprocessing": {
         "inference": {"fill_optional": _BOOL},
@@ -53,6 +61,11 @@ SPEC: dict[str, dict[str, dict[str, dict]]] = {
             "random_seed": _int(0, 2**31 - 1),
             "holdout_modulo": _int(2, 20),
             "val_size": _num(0.05, 0.5),
+            # penyeimbangan kelas, hanya data latih (preprocessing/balancing.py)
+            "balancing": _optional({"type": "enum", "options": list(balancing.METHODS)}),
+            "balancing_ratio": _optional(_num(0.1, 1.0)),
+            "smote_k": _optional(_int(1, 20)),
+            "noise_scale": _optional(_num(0.0, 1.0)),
         },
     },
     "ml": {
@@ -117,7 +130,9 @@ def current() -> dict:
         "preprocessing": {
             "inference": {"fill_optional": config.FILL_OPTIONAL},
             "training": {"random_seed": config.RANDOM_SEED, "holdout_modulo": config.HOLDOUT_MODULO,
-                         "val_size": config.VAL_SIZE},
+                         "val_size": config.VAL_SIZE, "balancing": config.BALANCING,
+                         "balancing_ratio": config.BALANCING_RATIO, "smote_k": config.SMOTE_K,
+                         "noise_scale": config.NOISE_SCALE},
         },
         "ml": {
             "inference": {"enabled": w["ml"] > 0},
@@ -224,7 +239,8 @@ def validate(cfg) -> list[str]:
             errs += [f"{proc}.{sec}.{k}: kunci tidak dikenal" for k in body if k not in keys]
             for k, spec in keys.items():
                 if k not in body:
-                    errs.append(f"{proc}.{sec}.{k}: kunci wajib tidak ada")
+                    if not spec.get("optional"):
+                        errs.append(f"{proc}.{sec}.{k}: kunci wajib tidak ada")
                 else:
                     errs += _check(f"{proc}.{sec}.{k}", body[k], spec)
     if errs:
@@ -267,6 +283,11 @@ def apply(cfg: dict) -> None:
     config.RANDOM_SEED = ml_config.SEED = dl_config.SEED = pre["training"]["random_seed"]
     config.HOLDOUT_MODULO = pre["training"]["holdout_modulo"]
     config.VAL_SIZE = float(pre["training"]["val_size"])
+    t = pre["training"]   # kunci opsional: tidak ada = bawaan config.py tetap dipakai
+    config.BALANCING = t.get("balancing", config.BALANCING)
+    config.BALANCING_RATIO = float(t.get("balancing_ratio", config.BALANCING_RATIO))
+    config.SMOTE_K = t.get("smote_k", config.SMOTE_K)
+    config.NOISE_SCALE = float(t.get("noise_scale", config.NOISE_SCALE))
 
     ml_config.CV_FOLDS = ml["training"]["cv_folds"]
     ml_config.CV_SCORING = ml["training"]["cv_scoring"]

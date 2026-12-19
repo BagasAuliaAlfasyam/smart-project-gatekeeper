@@ -8,6 +8,7 @@ import { Ensemble } from '../model/ensemble.js';
 import { splitRows, buildReference } from './data.js';
 import { fitLR, crossValidate } from './train_ml.js';
 import { fitMLP } from './train_dl.js';
+import { balancingCfg, usesClassWeight, isResampling, resample } from './balancing.js';
 import { evaluate, baselineMajority, rocAucOvr } from './metrics.js';
 
 export const ML_SUPPORTED = { C: 'num', max_iter: 'int', class_weight: 'balanced|null', tol: 'num' };
@@ -38,24 +39,34 @@ export function runTraining(input, emit = () => {}) {
   const Xtr = mat(sp.train), ytr = lab(sp.train), Xv = mat(sp.val), yv = lab(sp.val);
   const ytest = Array.from(lab(sp.test));
 
+  // ---- penyeimbangan kelas: hanya data latih (validasi dan uji tetap baris asli) ----
+  const B = balancingCfg(T), useCW = usesClassWeight(B);
+  const bal = resample(Xtr, ytr, sp.train.length, d, K, B, T.random_seed);
+  const perClass = (yy, nn) => { const cnt = new Array(K).fill(0); for (let i = 0; i < nn; i++) cnt[yy[i]]++; return Object.fromEntries(c.classes.map((k, i) => [k, cnt[i]])); };
+  const balancing = { method: B.method, ratio: isResampling(B) ? B.ratio : null, train_rows_before: sp.train.length, train_rows_after: bal.n,
+    per_class_before: perClass(ytr, sp.train.length), per_class_after: perClass(bal.y, bal.n) };
+  log(`Penyeimbangan kelas: ${B.method}, baris latih ${sp.train.length} -> ${bal.n}`);
+
   // ---- ML: Logistic Regression + cross-validation ----
   emit({ type: 'phase', phase: 'ml' });
-  const lrCfg = MLT.candidates.logistic_regression || {};
+  const lrCfg = { ...(MLT.candidates.logistic_regression || {}) };
+  if (!useCW) delete lrCfg.class_weight;   // data latih sudah diseimbangkan, atau penyeimbangan dimatikan
   const ignored = Object.keys(lrCfg).filter((k) => !(k in ML_SUPPORTED));
   if (ignored.length) log(`Hyperparameter LR yang tidak dikenal trainer browser diabaikan: ${ignored.join(', ')}`);
   const others = Object.keys(MLT.candidates).filter((k) => k !== 'logistic_regression');
   if (others.length) log(`Kandidat ${others.join(', ')} hanya dilatih pipeline Python; di browser hanya Logistic Regression`);
   const t0 = performance.now();
-  const cv = crossValidate(Xtr, ytr, sp.train.length, d, K, lrCfg, MLT.cv_folds, MLT.cv_scoring, T.random_seed);
+  const cv = crossValidate(Xtr, ytr, sp.train.length, d, K, lrCfg, MLT.cv_folds, MLT.cv_scoring, T.random_seed,
+    isResampling(B) ? (fx, fy, fn) => resample(fx, fy, fn, d, K, B, T.random_seed) : null);
   log(`CV ${MLT.cv_folds} fold logistic_regression: ${MLT.cv_scoring} ${cv.mean.toFixed(4)} ± ${cv.std.toFixed(4)}`);
-  const lr = fitLR(Xtr, ytr, sp.train.length, d, K, lrCfg);
+  const lr = fitLR(bal.X, bal.y, bal.n, d, K, lrCfg);
   log(`Model ML: Logistic Regression, ${lr.n_iter} iterasi L-BFGS${lr.converged ? '' : ' (belum konvergen, batas max_iter)'}, ${Math.round(performance.now() - t0)} ms`);
 
   // ---- DL: MLP + early stopping ----
   emit({ type: 'phase', phase: 'dl' });
   const t1 = performance.now();
-  const mlp = fitMLP(Xtr, ytr, sp.train.length, Xv, yv, sp.val.length, d, K, DLT, T.random_seed,
-    (e) => emit({ type: 'epoch', ...e, max_epochs: DLT.max_epochs, patience: DLT.patience }));
+  const mlp = fitMLP(bal.X, bal.y, bal.n, Xv, yv, sp.val.length, d, K, DLT, T.random_seed,
+    (e) => emit({ type: 'epoch', ...e, max_epochs: DLT.max_epochs, patience: DLT.patience }), useCW);
   log(`DL MLP selesai: epoch terbaik ${mlp.best_epoch} dari ${mlp.history.length} (AUC validasi ${Math.max(...mlp.history.map((h) => h.val_auc)).toFixed(4)}), ${Math.round(performance.now() - t1)} ms`);
 
   // ---- bagian model versi baru (format sama dengan data/model/*.json) ----
@@ -109,7 +120,7 @@ export function runTraining(input, emit = () => {}) {
   const split_sizes = { train: sp.train.length, val: sp.val.length, test: sp.test.length };
   parts.ensemble.card_metrics = { test_metrics, n_rows: records.length, split_sizes };
   return {
-    parts, reference, split_sizes, test_metrics, champion_auc, champion_metrics, feature_names: names,
+    parts, reference, split_sizes, balancing, test_metrics, champion_auc, champion_metrics, feature_names: names,
     cv_scores: { logistic_regression: { mean: cv.mean, std: cv.std } }, cv_folds: cv.folds,
     ml_info: { n_iter: lr.n_iter, converged: lr.converged }, dl_history: mlp.history, best_epoch: mlp.best_epoch,
   };
