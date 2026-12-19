@@ -141,7 +141,7 @@
  },
  "recommendation": {
   "generated_by": "llm",
-  "model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+  "model": "Qwen, LLM private",
   "report": {
    "executive_summary": "Keputusan gate untuk proyek IT ini adalah GO Bersyarat dengan kelas risiko Medium (ensemble probability 0,5719; risk score 0,3332) dan tingkat keyakinan model sedang-rendah (confidence 0,57). Proyek memiliki kompleksitas tinggi (7,23), integrasi kompleksitas 7,94, serta 4 ketergantungan eksternal, namun diimbangi oleh keterlibatan stakeholder yang excellent dan pengalaman klien strategis yang menurunkan risiko secara signifikan. Syarat gate harus dipenuhi sebelum proposal dikirim, khususnya terkait proof of concept untuk teknologi baru dan peninjauan estimasi oleh teknisi senior.",
    "key_issues": [
@@ -290,6 +290,6 @@
   ]
  },
  "recorded_at": "2026-12-18 22:08 WIB",
- "llm_model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+ "llm_model": "Qwen, LLM private",
  "elapsed_s": 95.0
 }

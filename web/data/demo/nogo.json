@@ -141,7 +141,7 @@
  },
  "recommendation": {
   "generated_by": "llm",
-  "model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+  "model": "Qwen, LLM private",
   "report": {
    "executive_summary": "Keputusan gate adalah NO-GO dengan kelas risiko High (risk score ensemble 0.839; probabilitas High+Critical 83.9%), dipicu oleh lingkungan teknologi tidak stabil (Mixed), tingkat keberhasilan delivery sebelumnya yang rendah (47%), tim Junior, dan volatilitas pasar yang sangat tinggi (0.99). Proyek Fixed-Price senilai ~USD 1.1 juta tanpa riwayat proyek serupa dan dengan PMO maturity Basic membutuhkan revisi signifikan sebelum proposal dapat dipertimbangkan ulang. eskalasi ke Direktur/Wakil Direktur diperlukan untuk memutuskan kelanjutan proyek.",
    "key_issues": [
@@ -280,6 +280,6 @@
   ]
  },
  "recorded_at": "2026-12-18 22:08 WIB",
- "llm_model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+ "llm_model": "Qwen, LLM private",
  "elapsed_s": 133.0
 }

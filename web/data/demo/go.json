@@ -141,7 +141,7 @@
  },
  "recommendation": {
   "generated_by": "llm",
-  "model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+  "model": "Qwen, LLM private",
   "report": {
    "executive_summary": "Berdasarkan hasil model prediktif (logistic regression dan deep learning), proyek ini diklasifikasikan sebagai risiko Low dengan keputusan GO (confidence ensemble 0.6597). Model kedua sepakat pada klasifikasi Low, dengan skor risiko ensemble hanya 0.0098. Meskipun keputusan akhir adalah GO, terdapat beberapa area waspada — terutama sponsor eksekutif yang lemah dan ketersediaan stakeholder kunci yang terbatas — yang perlu dipantau selama tahap delivery.",
    "key_issues": [
@@ -282,6 +282,6 @@
   ]
  },
  "recorded_at": "2026-12-18 22:09 WIB",
- "llm_model": "Qwen4-35B-A3B-abliterated-UD-IQ4_XS",
+ "llm_model": "Qwen, LLM private",
  "elapsed_s": 166.6
 }

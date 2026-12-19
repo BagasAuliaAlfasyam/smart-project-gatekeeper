@@ -33,7 +33,7 @@ Setiap keputusan disertai probabilitas model, faktor pendorong risiko, memo gate
 - **GenAI (Claude API atau LLM lokal):** mengekstrak atribut dari dokumen marketing (BOQ, Berita Acara, KAK/TOR, kontrak, proposal) dan menyusun memo gate berbasis RAG yang mengutip knowledge base. Keputusan gate tetap berasal dari model, bukan dari LLM.
 - **MLOps Level 1 (tanpa MLflow):** pipeline retraining otomatis, validasi data, model validation gate, model registry berbasis file, metadata store (SQLite), dan monitoring drift (PSI).
 
-Provider LLM bisa dipilih: Claude API (`LLM_PROVIDER=anthropic`) atau LLM lokal/self-hosted yang kompatibel dengan OpenAI Chat Completions (`LLM_PROVIDER=openai`, mis. Qwen di llama.cpp/Ollama/vLLM). Demo proyek ini memakai Qwen4-35B-A3B lokal di GPU RTX 4090.
+Provider LLM bisa dipilih: Claude API (`LLM_PROVIDER=anthropic`) atau LLM private/self-hosted yang kompatibel dengan OpenAI Chat Completions (`LLM_PROVIDER=openai`, mis. Qwen di llama.cpp/Ollama/vLLM). Demo proyek ini memakai LLM private (Qwen).
 
 Tanpa LLM yang aktif, aplikasi tetap jalan: mode form memakai memo template, tetapi mode dokumen (ekstraksi) tidak tersedia.
 
